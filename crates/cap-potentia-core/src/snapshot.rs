@@ -1,4 +1,4 @@
-use crate::{AdditionProvider, AdditionSet, CapabilityProvider, NativeSet, CapabilitySet};
+use crate::{AdditionProvider, AdditionSet, CapabilityProvider, CapabilitySet, NativeSet};
 
 /// One explicitly captured view of a component's native and optional support.
 ///
