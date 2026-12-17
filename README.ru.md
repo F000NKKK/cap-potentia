@@ -54,6 +54,10 @@ Cap Potentia — фундаментальная библиотека для оп
 cap-potentia = { path = "../cap-potentia/crates/cap-potentia" }
 ```
 
+## Производительность
+
+На Linux x86-64 (AMD EPYC 9V74, Rust 1.100.0) перебор флагов в измеренном сценарии в 4,33 раза быстрее bitflags 2.13.2. Базовые операции сопоставимы. [Все 10 сценариев, ревизия и ограничения сравнения](benchmarks/comparison/README.md#reported-linux-baseline).
+
 ## Разработка
 
 ```sh

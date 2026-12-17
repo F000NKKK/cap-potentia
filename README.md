@@ -71,6 +71,10 @@ Use a local checkout until the first release.
 cap-potentia = { path = "../cap-potentia/crates/cap-potentia" }
 ```
 
+## Performance
+
+On Linux x86-64 (AMD EPYC 9V74, Rust 1.100.0), enabled flag enumeration is 4.33x faster than bitflags 2.13.2 in the reported workload. Basic operations are comparable. [All ten scenarios, measured revision and comparison limitations](benchmarks/comparison/README.md#reported-linux-baseline).
+
 ## Development
 
 ```sh

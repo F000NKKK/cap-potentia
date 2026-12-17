@@ -8,6 +8,12 @@
 [![License: MPL 2.0](https://img.shields.io/badge/license-MPL--2.0-blue.svg)](https://github.com/F000NKKK/cap-potentia/blob/master/LICENSE)
 [![MSRV](https://img.shields.io/badge/MSRV-1.100-lightgrey.svg)](https://github.com/F000NKKK/cap-potentia/blob/master/Cargo.toml)
 
+[![Rust](https://img.shields.io/badge/Rust-2024-orange.svg)](https://github.com/F000NKKK/cap-potentia/blob/master/Cargo.toml)
+
+![Linux](https://img.shields.io/badge/Linux-CI-blue)
+![Windows](https://img.shields.io/badge/Windows-CI-blue)
+![macOS](https://img.shields.io/badge/macOS-CI-blue)
+
 [Overview](#overview) • [Features](#key-features) • [Installation](#installation) • [Quick Start](#quick-start) • [Documentation](#documentation)
 
 </div>
@@ -88,6 +94,8 @@ or partial flag groups. Preparation evaluates up to 64 subsets; its cost
 must be considered separately from lookup.
 
 ## Documentation
+
+- [Benchmark methodology and reported baseline](https://github.com/F000NKKK/cap-potentia/tree/master/benchmarks/comparison)
 
 - [Workspace overview](https://github.com/F000NKKK/cap-potentia)
 - [Architecture](https://github.com/F000NKKK/cap-potentia/blob/master/ARCHITECTURE.md)
