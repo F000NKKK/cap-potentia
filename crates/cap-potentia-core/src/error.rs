@@ -3,8 +3,8 @@ use crate::CapabilitySet;
 /// A failed capability requirement.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Unsupported<S> {
-    requested: S,
-    available: S,
+    pub(crate) requested: S,
+    pub(crate) available: S,
 }
 
 impl<S: CapabilitySet> Unsupported<S> {
