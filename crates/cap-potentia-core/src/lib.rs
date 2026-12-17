@@ -31,6 +31,32 @@ pub trait CapabilitySet: Copy + Eq {
     }
 }
 
+/// Static metadata for a single declared flag.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Flag<S> {
+    /// Stable Rust declaration name.
+    pub name: &'static str,
+    /// Single-bit value.
+    pub value: S,
+}
+
+/// A set with statically declared flag metadata.
+pub trait DescribedSet: CapabilitySet + 'static {
+    /// All enabled declarations, in declaration order.
+    const FLAGS: &'static [Flag<Self>];
+
+    /// Iterates over enabled flags without allocating.
+    #[inline]
+    fn enabled(self) -> impl Iterator<Item = &'static Flag<Self>> {
+        Self::FLAGS.iter().filter(move |flag| self.contains(flag.value))
+    }
+
+    /// Looks up a declaration by its exact name.
+    fn named(name: &str) -> Option<Self> {
+        Self::FLAGS.iter().find(|flag| flag.name == name).map(|flag| flag.value)
+    }
+}
+
 /// Marker for native capability sets.
 pub trait NativeSet: CapabilitySet {}
 
@@ -211,6 +237,15 @@ macro_rules! __potentia_set {
             )*
             let _ = seen;
         };
+
+        impl $crate::DescribedSet for $name {
+            const FLAGS: &'static [$crate::Flag<Self>] = &[
+                $(
+                    $(#[cfg($condition)])*
+                    $crate::Flag { name: stringify!($flag), value: Self::$flag },
+                )*
+            ];
+        }
 
         impl core::ops::BitOr for $name {
             type Output = Self;
@@ -466,9 +501,9 @@ mod ergonomic_tests {
 /// Common imports for consumers of the capability engine.
 pub mod prelude {
     pub use crate::{
-        AdditionProvider, AdditionSet, CapabilityProvider, CapabilitySet, NativeSet,
+        AdditionProvider, AdditionSet, CapabilityProvider, CapabilitySet, DescribedSet, Flag, NativeSet,
         RequirementFailure, Requirements, Unsupported, additions, capabilities, capability_set,
-        requirements,
+        requirements, capability_provider, addition_provider,
     };
 }
 
@@ -498,5 +533,70 @@ mod conditional_tests {
         assert_eq!(Flags::ALL.intersection(Flags::A), Flags::A);
         assert_eq!(Flags::ALL.count(), 2);
         assert!(Flags::empty().is_empty());
+    }
+}
+
+/// Implements a native capability provider using an explicit expression.
+#[macro_export]
+macro_rules! capability_provider {
+    ($provider:ty, $domain:ty, |$this:ident| $body:expr $(,)?) => {
+        impl $crate::CapabilityProvider for $provider {
+            type Set = $domain;
+            #[inline]
+            fn capabilities(&self) -> Self::Set {
+                let $this = self;
+                $body
+            }
+        }
+    };
+}
+
+/// Implements an addition provider using an explicit expression.
+#[macro_export]
+macro_rules! addition_provider {
+    ($provider:ty, $domain:ty, |$this:ident| $body:expr $(,)?) => {
+        impl $crate::AdditionProvider for $provider {
+            type Set = $domain;
+            #[inline]
+            fn additions(&self) -> Self::Set {
+                let $this = self;
+                $body
+            }
+        }
+    };
+}
+
+#[cfg(test)]
+mod metadata_tests {
+    use super::*;
+
+    capabilities! { Flags: u32 { A = 1, #[cfg(any())] HIDDEN = 2, B = 4 } }
+    additions! { Extra: u32 { FALLBACK = 1 } }
+
+    struct Provider(Flags, Extra);
+    capability_provider!(Provider, Flags, |p| p.0);
+    addition_provider!(Provider, Extra, |p| p.1);
+
+    #[test]
+    fn metadata_and_providers() {
+        let p = Provider(Flags::A, Extra::FALLBACK);
+        assert!(p.supports(Flags::A));
+        assert!(!p.supports(Flags::B));
+        assert!(p.require_additions(Extra::FALLBACK).is_ok());
+        assert_eq!(Flags::FLAGS.len(), 2);
+        assert_eq!(Flags::named("HIDDEN"), None);
+        assert_eq!(Flags::named("B"), Some(Flags::B));
+        assert_eq!(p.capabilities().enabled().next().unwrap().name, "A");
+        assert_eq!(Flags::ALL.enabled().count(), 2);
+        assert_eq!(Flags::from_bits(2), None);
+        assert!(Flags::empty().is_empty());
+        assert_eq!(Flags::ALL.bits(), 5);
+        assert_eq!(Flags::ALL.count(), 2);
+        assert!(Flags::ALL.intersects(Flags::A));
+        assert_eq!(Extra::ALL.bits(), 1);
+        assert_eq!(Extra::from_bits(2), None);
+        assert!(Extra::empty().is_empty());
+        assert_eq!(Extra::ALL.count(), 1);
+        assert!(Extra::ALL.intersects(Extra::FALLBACK));
     }
 }
