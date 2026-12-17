@@ -15,7 +15,7 @@ def fixture():
             f"round {r}",
             *(
                 f"{library} scenario-{s}: {value} ns/op"
-                for s in range(8)
+                for s in range(9)
                 for library, value in [("potentia", 2), ("bitflags", 4)]
             ),
         ]
@@ -34,7 +34,7 @@ class SummaryTests(unittest.TestCase):
 
     def test_complete_samples(self):
         output = self.run_summary(fixture())
-        self.assertEqual(output.count("2.000 | 4.000 | 0.500"), 8)
+        self.assertEqual(output.count("2.000 | 4.000 | 0.500"), 9)
 
     def test_missing_sample(self):
         with self.assertRaises(ValueError):
