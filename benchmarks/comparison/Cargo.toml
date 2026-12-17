@@ -1,0 +1,11 @@
+[package]
+name = "potentia-comparison"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+cap-potentia = { path = "../../crates/cap-potentia" }
+bitflags = "2"
