@@ -8,6 +8,7 @@ use crate::{CapabilitySet, Expression};
 pub struct PreparedExpression<S, const N: usize> {
     flags: [S; N],
     accepted: u64,
+    domain: S,
 }
 
 impl<S: CapabilitySet, const N: usize> PreparedExpression<S, N> {
@@ -37,23 +38,28 @@ impl<S: CapabilitySet, const N: usize> PreparedExpression<S, N> {
                 accepted |= 1u64 << index;
             }
         }
-        Some(Self { flags, accepted })
+        Some(Self {
+            flags,
+            accepted,
+            domain,
+        })
     }
 
     /// Returns None for snapshots outside the prepared domain or containing
     /// only part of a supplied flag.
     #[inline]
     pub fn matches(&self, available: S) -> Option<bool> {
-        let mut reconstructed = S::empty();
+        if !self.domain.contains(available) {
+            return None;
+        }
         let mut index = 0usize;
         for (bit, flag) in self.flags.iter().enumerate() {
-            if available.contains(*flag) {
+            let present = available.intersection(*flag);
+            if present == *flag {
                 index |= 1 << bit;
-                reconstructed = reconstructed.union(*flag);
+            } else if present != S::empty() {
+                return None;
             }
-        }
-        if reconstructed != available {
-            return None;
         }
         Some(self.accepted & (1u64 << index) != 0)
     }
