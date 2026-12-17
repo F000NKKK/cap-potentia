@@ -1,0 +1,36 @@
+name: Capability benchmarks
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'benchmarks/comparison/**'
+      - 'crates/**'
+      - '.github/workflows/benchmarks.yml'
+jobs:
+  comparison:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.0"
+      - name: Record environment
+        shell: bash
+        run: rustc -Vv > benchmark-environment.txt
+      - name: Run comparison
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo run --release --manifest-path benchmarks/comparison/Cargo.toml 2>&1 | tee benchmark-results.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capability-comparison-${{ matrix.os }}
+          path: |
+            benchmark-environment.txt
+            benchmark-results.txt
