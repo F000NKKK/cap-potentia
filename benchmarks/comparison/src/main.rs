@@ -26,9 +26,19 @@ fn measure<T>(label: &str, iterations: u64, mut operation: impl FnMut(u64) -> T)
 
 fn main() {
     let n = 10_000_000;
+    let native_sets: [Native; 8] = core::array::from_fn(|i| Native::from_bits(i as u64).unwrap());
+    let baseline_sets: [Baseline; 8] =
+        core::array::from_fn(|i| Baseline::from_bits(i as u64).unwrap());
+    let requirement = Requirements::all(Native::READ).with_any(Native::WRITE | Native::WATCH);
     for round in 0..6 {
         println!("round {}", round + 1);
         let native = || {
+            measure("potentia prepared contains", n, |i| {
+                black_box(native_sets[(i & 7) as usize]).contains(black_box(Native::READ))
+            });
+            measure("potentia compound requirement", n, |i| {
+                black_box(requirement).evaluate(black_box(native_sets[(i & 7) as usize])).is_ok()
+            });
             measure("potentia contains", n, |i| {
                 Native::from_bits(black_box(i & 7)).unwrap().contains(Native::READ)
             });
@@ -38,6 +48,15 @@ fn main() {
             });
         };
         let baseline = || {
+            measure("bitflags prepared contains", n, |i| {
+                black_box(baseline_sets[(i & 7) as usize]).contains(black_box(Baseline::READ))
+            });
+            measure("bitflags compound requirement", n, |i| {
+                let available = black_box(baseline_sets[(i & 7) as usize]);
+                let mandatory = black_box(Baseline::READ);
+                let alternatives = black_box(Baseline::WRITE | Baseline::WATCH);
+                available.contains(mandatory) && available.intersects(alternatives)
+            });
             measure("bitflags contains", n, |i| {
                 Baseline::from_bits(black_box(i & 7)).unwrap().contains(Baseline::READ)
             });
