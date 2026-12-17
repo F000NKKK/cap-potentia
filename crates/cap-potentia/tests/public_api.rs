@@ -30,5 +30,8 @@ fn facade_macros_and_contracts_compose() {
     assert_eq!(Native::named("READ"), Some(requested));
     assert!(Reader.require(Native::WRITE).is_err());
     let availability = Availability::new(snapshot.native, requested, Native::empty()).unwrap();
-    assert_eq!(availability.require(requested).unwrap_err().unauthorized, requested);
+    assert_eq!(
+        availability.require(requested).unwrap_err().unauthorized,
+        requested
+    );
 }
