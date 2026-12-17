@@ -36,6 +36,23 @@ Cap Potentia is a foundational library for describing and checking capabilities 
 
 See the [tested quick start](crates/cap-potentia/README.md).
 
+## Expression evaluation
+
+Choose the evaluation strategy according to the workload:
+
+| API | Use |
+| --- | --- |
+| `Requirements` | Mandatory flags and alternatives |
+| `capability_matches!` | Direct, short-circuit evaluation of static predicates |
+| `Expression` / `capability_expr!` | Borrowed runtime expression trees |
+| `PreparedExpression` | Repeated checks over up to six independent flags |
+
+Preparation evaluates up to 64 subsets and stores their results in a single
+`u64`. Lookup returns `None` for snapshots outside the selected domain or
+partial flag groups. It does not silently treat an unsupported snapshot as a
+negative predicate result. Preparation is not necessarily faster for one-off
+checks; measure both construction and lookup costs.
+
 ## Workspace architecture
 
 | Crate | Responsibility |
