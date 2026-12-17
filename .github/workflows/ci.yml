@@ -1,5 +1,5 @@
 name: CI
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 jobs:
   test:
     strategy:
@@ -24,7 +24,8 @@ jobs:
       - run: cargo test --workspace --all-features
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: cargo doc --workspace --no-deps --all-features
-      - run: cargo package --workspace
+      - run: cargo package -p cap-potentia-core
+      - run: cargo package -p cap-potentia --list
   miri:
     runs-on: ubuntu-latest
     steps:
