@@ -300,6 +300,8 @@ macro_rules! __potentia_set {
         }
         impl $crate::CapabilitySet for $name {
             #[inline]
+            fn contains(self, requested: Self) -> bool { self.contains(requested) }
+            #[inline]
             fn empty() -> Self { Self::empty() }
             #[inline]
             fn intersection(self, other: Self) -> Self { Self(self.0 & other.0) }
@@ -531,7 +533,7 @@ mod ergonomic_tests {
 
 /// Common imports for consumers of the capability engine.
 pub mod prelude {
-    pub use crate::{Availability, InvalidAvailability, Unavailable};
+    pub use crate::{Availability, AvailabilityProvider, ContextError, InvalidAvailability, Unavailable, require_for};
     pub use crate::{Expression, capability_expr};
     pub use crate::{
         AdditionProvider, AdditionSet, CapabilityProvider, CapabilitySet, DescribedSet, Flag, NativeSet,
@@ -936,5 +938,78 @@ mod collection_tests {
         assert_eq!(collected.count(), 2);
         assert!(collected.intersects(Flags::B));
         assert_eq!(Flags::from_bits(2), None);
+    }
+}
+
+/// A context provider for a particular operation target.
+///
+/// Unknown or failed observations are represented by the provider's error,
+/// rather than silently treating them as denied permissions.
+pub trait AvailabilityProvider {
+    /// Domain-specific set.
+    type Set: CapabilitySet;
+    /// Target being inspected.
+    type Target: ?Sized;
+    /// Observation failure.
+    type Error;
+
+    /// Observes support, readiness and authorization for the target.
+    fn availability(&self, target: &Self::Target) -> Result<Availability<Self::Set>, Self::Error>;
+}
+
+/// Failure to observe or satisfy a contextual requirement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContextError<S, E> {
+    /// The provider could not obtain a trustworthy observation.
+    Observation(E),
+    /// The observed context does not satisfy the request.
+    Requirement(Unavailable<S>),
+}
+
+/// Checks a contextual requirement using exactly one provider observation.
+#[inline]
+pub fn require_for<P: AvailabilityProvider + ?Sized>(
+    provider: &P,
+    target: &P::Target,
+    requested: P::Set,
+) -> Result<(), ContextError<P::Set, P::Error>> {
+    provider.availability(target)
+        .map_err(ContextError::Observation)?
+        .require(requested)
+        .map_err(ContextError::Requirement)
+}
+
+#[cfg(test)]
+mod context_provider_tests {
+    use super::*;
+    use core::cell::Cell;
+
+    capabilities! { pub Flags: u8 { READ = 1, WRITE = 2 } }
+
+    struct Provider(Cell<u32>);
+    impl AvailabilityProvider for Provider {
+        type Set = Flags;
+        type Target = str;
+        type Error = u8;
+
+        fn availability(&self, target: &str) -> Result<Availability<Flags>, u8> {
+            self.0.set(self.0.get() + 1);
+            if target == "unknown" {
+                return Err(7);
+            }
+            Ok(Availability::new(Flags::ALL, Flags::ALL, Flags::READ).unwrap())
+        }
+    }
+
+    #[test]
+    fn observation_failure_is_not_denial() {
+        let p = Provider(Cell::new(0));
+        assert_eq!(require_for(&p, "known", Flags::READ), Ok(()));
+        assert_eq!(require_for(&p, "unknown", Flags::READ), Err(ContextError::Observation(7)));
+        match require_for(&p, "known", Flags::WRITE) {
+            Err(ContextError::Requirement(error)) => assert_eq!(error.unauthorized, Flags::WRITE),
+            other => panic!("unexpected result: {other:?}"),
+        }
+        assert_eq!(p.0.get(), 3);
     }
 }
