@@ -7,6 +7,7 @@ mod error;
 mod expression;
 mod macros;
 mod metadata;
+mod prepared;
 mod provider;
 mod requirements;
 mod set;
@@ -20,6 +21,7 @@ pub use availability::{
 pub use error::Unsupported;
 pub use expression::Expression;
 pub use metadata::{DescribedSet, Flag};
+pub use prepared::PreparedExpression;
 pub use provider::{AdditionProvider, CapabilityProvider};
 pub use requirements::{RequirementFailure, Requirements};
 pub use set::{AdditionSet, CapabilitySet, NativeSet};

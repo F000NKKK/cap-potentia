@@ -33,3 +33,20 @@ fn static_matches_agree_with_tree() {
         );
     }
 }
+
+#[test]
+fn prepared_matches_tree() {
+    let expr = capability_expr!(and(all(Flags::A), or(all(Flags::B), not(any(Flags::C)))));
+    let prepared = PreparedExpression::new(&expr, [Flags::A, Flags::B, Flags::C]).unwrap();
+    for bits in 0..8 {
+        let available = Flags::from_bits(bits).unwrap();
+        assert_eq!(prepared.matches(available), Some(expr.matches(available)));
+    }
+    assert!(PreparedExpression::new(&expr, [Flags::A, Flags::A]).is_none());
+    assert!(PreparedExpression::new(&expr, [Flags::empty()]).is_none());
+    assert!(PreparedExpression::new(&expr, [Flags::A; 7]).is_none());
+    let partial = PreparedExpression::new(&expr, [Flags::A]).unwrap();
+    assert_eq!(partial.matches(Flags::B), None);
+    let grouped = PreparedExpression::new(&expr, [Flags::A | Flags::B]).unwrap();
+    assert_eq!(grouped.matches(Flags::A), None);
+}
