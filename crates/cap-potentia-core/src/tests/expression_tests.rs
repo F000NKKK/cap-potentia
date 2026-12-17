@@ -50,3 +50,30 @@ fn prepared_matches_tree() {
     let grouped = PreparedExpression::new(&expr, [Flags::A | Flags::B]).unwrap();
     assert_eq!(grouped.matches(Flags::A), None);
 }
+
+capabilities! {
+    pub Wide: u8 { A = 1, B = 2, C = 4, D = 8, E = 16, F = 32 }
+}
+
+#[test]
+fn prepared_full_table() {
+    let expression = capability_expr!(or(
+        all(Wide::A | Wide::F),
+        and(any(Wide::B | Wide::D), not(any(Wide::C | Wide::E)))
+    ));
+    let prepared = PreparedExpression::new(
+        &expression,
+        [Wide::F, Wide::B, Wide::D, Wide::A, Wide::E, Wide::C],
+    )
+    .unwrap();
+    for bits in 0..64 {
+        let available = Wide::from_bits(bits).unwrap();
+        assert_eq!(
+            prepared.matches(available),
+            Some(expression.matches(available))
+        );
+    }
+    let empty = PreparedExpression::new(&Expression::All(Wide::empty()), []).unwrap();
+    assert_eq!(empty.matches(Wide::empty()), Some(true));
+    assert_eq!(empty.matches(Wide::A), None);
+}

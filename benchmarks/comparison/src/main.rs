@@ -46,6 +46,17 @@ fn main() {
             expected
         );
     }
+    let expression = capability_expr!(and(
+        all(Native::READ),
+        or(all(Native::WRITE), not(any(Native::WATCH)))
+    ));
+    measure("preparation (potentia only)", 1_000_000, |_| {
+        PreparedExpression::new(
+            black_box(&expression),
+            black_box([Native::READ, Native::WRITE, Native::WATCH]),
+        )
+        .unwrap()
+    });
     for round in 0..6 {
         println!("round {}", round + 1);
         let native = || {
@@ -84,6 +95,14 @@ fn main() {
             ));
             measure("potentia nested expression", n, |i| {
                 black_box(&expression).matches(black_box(native_sets[(i & 7) as usize]))
+            });
+            let prepared =
+                PreparedExpression::new(&expression, [Native::READ, Native::WRITE, Native::WATCH])
+                    .unwrap();
+            measure("potentia prepared expression", n, |i| {
+                black_box(&prepared)
+                    .matches(black_box(native_sets[(i & 7) as usize]))
+                    .unwrap()
             });
             measure("potentia static expression", n, |i| {
                 let available = black_box(native_sets[(i & 7) as usize]);
@@ -141,6 +160,12 @@ fn main() {
                 }
             });
             measure("bitflags nested expression", n, |i| {
+                let available = black_box(baseline_sets[(i & 7) as usize]);
+                available.contains(Baseline::READ)
+                    && (available.contains(Baseline::WRITE)
+                        || !available.intersects(Baseline::WATCH))
+            });
+            measure("bitflags prepared expression", n, |i| {
                 let available = black_box(baseline_sets[(i & 7) as usize]);
                 available.contains(Baseline::READ)
                     && (available.contains(Baseline::WRITE)

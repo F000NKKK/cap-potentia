@@ -24,8 +24,8 @@ def summarize(path: Path) -> None:
             samples[key] = value
 
     scenarios = sorted({key[0] for key in samples})
-    if len(scenarios) != 9 or len(samples) != 108:
-        raise ValueError("expected nine scenarios and 108 samples")
+    if len(scenarios) != 10 or len(samples) != 120:
+        raise ValueError("expected ten scenarios and 120 samples")
     print("scenario | potentia ns | bitflags ns | paired median ratio")
     for scenario in scenarios:
         native = [samples[scenario, "potentia", r] for r in range(1, 7)]
