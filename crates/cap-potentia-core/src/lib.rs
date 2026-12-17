@@ -500,6 +500,7 @@ mod ergonomic_tests {
 
 /// Common imports for consumers of the capability engine.
 pub mod prelude {
+    pub use crate::{Availability, InvalidAvailability, Unavailable};
     pub use crate::{Expression, capability_expr};
     pub use crate::{
         AdditionProvider, AdditionSet, CapabilityProvider, CapabilitySet, DescribedSet, Flag, NativeSet,
@@ -745,5 +746,122 @@ mod expression_tests {
         assert!(Expression::And(&[]).matches(Flags::empty()));
         assert!(!Expression::Or(&[]).matches(Flags::ALL));
         assert!(!Expression::Any(Flags::empty()).matches(Flags::ALL));
+    }
+}
+
+/// Contextual support, separating implementation, readiness and authorization.
+///
+/// Construction rejects observations that contradict the declared support.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Availability<S> {
+    supported: S,
+    ready: S,
+    authorized: S,
+}
+
+/// Inconsistent contextual support observation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InvalidAvailability<S> {
+    /// Ready flags outside the supported set.
+    pub unsupported_ready: S,
+    /// Authorized flags outside the supported set.
+    pub unsupported_authorized: S,
+}
+
+/// Independent reasons why a request cannot currently execute.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Unavailable<S> {
+    /// Flags not implemented.
+    pub unsupported: S,
+    /// Supported flags not currently ready.
+    pub not_ready: S,
+    /// Supported flags without authorization.
+    pub unauthorized: S,
+}
+
+impl<S: CapabilitySet> Availability<S> {
+    /// Validates an observation. Readiness and authorization are independent.
+    #[inline]
+    pub fn new(supported: S, ready: S, authorized: S) -> Result<Self, InvalidAvailability<S>> {
+        let unsupported_ready = ready.difference(supported);
+        let unsupported_authorized = authorized.difference(supported);
+        if unsupported_ready != S::empty() || unsupported_authorized != S::empty() {
+            return Err(InvalidAvailability { unsupported_ready, unsupported_authorized });
+        }
+        Ok(Self { supported, ready, authorized })
+    }
+
+    /// Returns implemented capabilities.
+    #[inline]
+    pub fn supported(self) -> S { self.supported }
+
+    /// Returns currently ready capabilities.
+    #[inline]
+    pub fn ready(self) -> S { self.ready }
+
+    /// Returns currently authorized capabilities.
+    #[inline]
+    pub fn authorized(self) -> S { self.authorized }
+
+    /// Returns the intersection of readiness and authorization.
+    #[inline]
+    pub fn executable(self) -> S { self.ready.intersection(self.authorized) }
+
+    /// Diagnoses a request without attempting the underlying operation.
+    #[inline]
+    pub fn require(self, requested: S) -> Result<(), Unavailable<S>> {
+        if self.executable().contains(requested) {
+            return Ok(());
+        }
+        let supported = requested.intersection(self.supported);
+        Err(Unavailable {
+            unsupported: requested.difference(self.supported),
+            not_ready: supported.difference(self.ready),
+            unauthorized: supported.difference(self.authorized),
+        })
+    }
+}
+
+#[cfg(test)]
+mod availability_tests {
+    use super::*;
+
+    capabilities! { pub Flags: u8 { A = 1, B = 2, C = 4 } }
+
+    #[test]
+    fn exhaustive_contexts() {
+        for supported in 0..8 {
+            for ready in 0..8 {
+                for authorized in 0..8 {
+                    let result = Availability::new(
+                        Flags::from_bits(supported).unwrap(),
+                        Flags::from_bits(ready).unwrap(),
+                        Flags::from_bits(authorized).unwrap(),
+                    );
+                    if (ready | authorized) & !supported != 0 {
+                        let error = result.unwrap_err();
+                        assert_eq!(error.unsupported_ready.bits(), ready & !supported);
+                        assert_eq!(error.unsupported_authorized.bits(), authorized & !supported);
+                        continue;
+                    }
+                    let context = result.unwrap();
+                    assert_eq!(context.supported().bits(), supported);
+                    assert_eq!(context.ready().bits(), ready);
+                    assert_eq!(context.authorized().bits(), authorized);
+                    for requested in 0..8 {
+                        let result = context.require(Flags::from_bits(requested).unwrap());
+                        if requested & !(ready & authorized) == 0 {
+                            assert!(result.is_ok());
+                        } else {
+                            let error = result.unwrap_err();
+                            assert_eq!(error.unsupported.bits(), requested & !supported);
+                            assert_eq!(error.not_ready.bits(), requested & supported & !ready);
+                            assert_eq!(error.unauthorized.bits(), requested & supported & !authorized);
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(Flags::A | Flags::B | Flags::C, Flags::ALL);
     }
 }
