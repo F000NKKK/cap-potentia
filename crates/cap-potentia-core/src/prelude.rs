@@ -6,7 +6,6 @@ pub use crate::{
     additions, capabilities, capability_provider, capability_set, requirements,
 };
 pub use crate::{
-    Availability, AvailabilityProvider, ContextError, InvalidAvailability, Unavailable,
-    require_for,
+    Availability, AvailabilityProvider, ContextError, InvalidAvailability, Unavailable, require_for,
 };
 pub use crate::{Expression, capability_expr};
