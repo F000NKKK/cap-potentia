@@ -55,6 +55,14 @@ fn main() {
                 black_box(requirement).evaluate(available)
                     .err().map(|error| (error.missing_all.bits(), error.unsatisfied_any.bits(), error.available.bits()))
             });
+            let expression = capability_expr!(and(all(Native::READ), or(all(Native::WRITE), not(any(Native::WATCH)))));
+            measure("potentia nested expression", n, |i| {
+                black_box(&expression).matches(black_box(native_sets[(i & 7) as usize]))
+            });
+            measure("potentia enumerate", n, |i| {
+                black_box(native_sets[(i & 7) as usize]).enabled()
+                    .fold(0u64, |mask, flag| mask | flag.value.bits())
+            });
             measure("potentia contains", n, |i| {
                 Native::from_bits(black_box(i & 7)).unwrap().contains(Native::READ)
             });
@@ -95,6 +103,15 @@ fn main() {
                 } else {
                     Some((missing.bits(), unsatisfied.bits(), available.bits()))
                 }
+            });
+            measure("bitflags nested expression", n, |i| {
+                let available = black_box(baseline_sets[(i & 7) as usize]);
+                available.contains(Baseline::READ)
+                    && (available.contains(Baseline::WRITE) || !available.intersects(Baseline::WATCH))
+            });
+            measure("bitflags enumerate", n, |i| {
+                black_box(baseline_sets[(i & 7) as usize]).iter_names()
+                    .fold(0u64, |mask, (_, flag)| mask | flag.bits())
             });
             measure("bitflags contains", n, |i| {
                 Baseline::from_bits(black_box(i & 7)).unwrap().contains(Baseline::READ)
