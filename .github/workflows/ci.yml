@@ -21,11 +21,14 @@ jobs:
       - run: python3 scripts/check_architecture.py
       - run: cargo fmt --all --check
       - run: cargo check --workspace --no-default-features
+      - run: cargo test --workspace --no-default-features
       - run: cargo test --workspace --all-features
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: cargo doc --workspace --no-deps --all-features
-      - run: cargo package -p cap-potentia-core
-      - run: cargo package -p cap-potentia --list
+      - run: cargo fmt --manifest-path benchmarks/comparison/Cargo.toml --all --check
+      - run: cargo clippy --manifest-path benchmarks/comparison/Cargo.toml --all-targets --all-features -- -D warnings
+      - run: python3 -B benchmarks/comparison/test_summarize.py
+      - run: cargo package --workspace
   miri:
     runs-on: ubuntu-latest
     steps:

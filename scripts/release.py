@@ -223,6 +223,12 @@ def preflight():
     run("cargo", "fmt", "--all", "--check")
     run("cargo", "test", "--locked", "--workspace", "--all-features")
     run("cargo", "clippy", "--locked", "--workspace", "--all-targets", "--all-features", "--", "-D", "warnings")
+    run("cargo", "test", "--locked", "--workspace", "--no-default-features")
+    run("cargo", "doc", "--locked", "--workspace", "--no-deps", "--all-features")
+    run("cargo", "generate-lockfile", "--manifest-path", "benchmarks/comparison/Cargo.toml")
+    run("cargo", "fmt", "--manifest-path", "benchmarks/comparison/Cargo.toml", "--all", "--check")
+    run("cargo", "clippy", "--locked", "--manifest-path", "benchmarks/comparison/Cargo.toml", "--all-targets", "--all-features", "--", "-D", "warnings")
+    run("python3", "-B", "benchmarks/comparison/test_summarize.py")
     # Verify both staged archives using a new local registry and build tree.
     # A previous package run may contain the same version from older sources.
     with TemporaryDirectory(prefix="cap-potentia-package-") as target:
