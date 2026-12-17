@@ -72,6 +72,7 @@ pub trait AdditionProvider {
         Self::Set::empty()
     }
     /// Checks an explicit addition requirement.
+    #[inline]
     fn require_additions(&self, requested: Self::Set) -> Result<(), Unsupported<Self::Set>> {
         self.additions().require(requested)
     }
@@ -114,6 +115,7 @@ pub trait CapabilityProvider {
     /// Currently available native capabilities.
     fn capabilities(&self) -> Self::Set;
     /// Checks a requirement against one observed snapshot.
+    #[inline]
     fn require(&self, requested: Self::Set) -> Result<(), Unsupported<Self::Set>> {
         self.capabilities().require(requested)
     }
@@ -258,6 +260,24 @@ macro_rules! __potentia_set {
             ];
         }
 
+        impl core::ops::BitOrAssign for $name {
+            #[inline]
+            fn bitor_assign(&mut self, rhs: Self) { *self = self.union(rhs); }
+        }
+        impl core::ops::BitAndAssign for $name {
+            #[inline]
+            fn bitand_assign(&mut self, rhs: Self) { *self = self.intersection(rhs); }
+        }
+        impl core::ops::SubAssign for $name {
+            #[inline]
+            fn sub_assign(&mut self, rhs: Self) { *self = self.difference(rhs); }
+        }
+        impl core::iter::FromIterator<Self> for $name {
+            #[inline]
+            fn from_iter<I: IntoIterator<Item = Self>>(iter: I) -> Self {
+                iter.into_iter().fold(Self::empty(), Self::union)
+            }
+        }
         impl core::ops::BitOr for $name {
             type Output = Self;
             #[inline]
@@ -894,3 +914,27 @@ impl<S: core::fmt::Debug> core::fmt::Display for Unavailable<S> {
 }
 
 impl<S: core::fmt::Debug> core::error::Error for Unavailable<S> {}
+
+#[cfg(test)]
+mod collection_tests {
+    use super::*;
+    capabilities! { pub Flags: u128 { A = 1, B = 1 << 127 } }
+
+    #[test]
+    fn assignment_and_collection() {
+        let mut flags = Flags::empty();
+        flags |= Flags::A;
+        flags |= Flags::B;
+        assert_eq!(flags, Flags::ALL);
+        flags &= Flags::B;
+        assert_eq!(flags, Flags::B);
+        flags -= Flags::B;
+        assert!(flags.is_empty());
+        let collected: Flags = [Flags::A, Flags::B, Flags::A].into_iter().collect();
+        assert_eq!(collected, Flags::ALL);
+        assert_eq!(collected.bits(), 1 | (1 << 127));
+        assert_eq!(collected.count(), 2);
+        assert!(collected.intersects(Flags::B));
+        assert_eq!(Flags::from_bits(2), None);
+    }
+}
