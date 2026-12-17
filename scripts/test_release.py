@@ -70,6 +70,20 @@ class ReleaseTests(unittest.TestCase):
                                 release.main()
                             run.assert_not_called()
 
+    def test_preflight_verifies_both_packages_in_a_fresh_target(self):
+        def probe(*args):
+            if args[:2] == ("cargo", "package"):
+                self.assertEqual(args[2:-1],
+                                 ("--locked", "--allow-dirty", "--workspace", "--target-dir"))
+                self.assertTrue(Path(args[-1]).is_dir())
+
+        with patch.object(release, "run", side_effect=probe) as run:
+            release.preflight()
+        packages = [call.args for call in run.call_args_list
+                    if call.args[:2] == ("cargo", "package")]
+        self.assertEqual(len(packages), 1)
+        self.assertFalse(Path(packages[0][-1]).exists())
+
     def test_partial_publish_checks_all_existing_archives_before_upload(self):
         names = release.CRATES
         calls = []

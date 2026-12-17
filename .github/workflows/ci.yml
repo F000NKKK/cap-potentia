@@ -24,8 +24,7 @@ jobs:
       - run: cargo test --workspace --all-features
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: cargo doc --workspace --no-deps --all-features
-      - run: cargo package --workspace --list
-      - run: cargo package -p cap-potentia-core
+      - run: cargo package --workspace
   miri:
     runs-on: ubuntu-latest
     steps:

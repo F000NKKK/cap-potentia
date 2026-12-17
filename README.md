@@ -27,14 +27,14 @@
 
 Cap Potentia is a foundational library for describing and checking capabilities independently of operating system and application domain.
 
-> Status: 0.1.0 in development, unpublished. The engine and macros are not implemented yet.
+> Status: 0.1.0 in development, not published.
 
-## Design goals
+- Declare typed native capabilities and opt-in additions with separate macros.
+- Evaluate mandatory flags, alternatives and nested Boolean expressions against a captured set.
+- Keep support, readiness and authorization independent. A capability check never grants permission or executes the operation.
+- Use the engine in `no_std` without external dependencies or heap allocation.
 
-- Typed capability sets and requirements.
-- Separate native capabilities and explicitly opted-in additions.
-- Typed errors and declaration macros.
-- No external dependencies, unsafe code or allocation in basic checks.
+See the [tested quick start](crates/cap-potentia/README.md).
 
 ## Workspace architecture
 
@@ -67,13 +67,19 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 
 ## Workspace releases
 
-Python 3.11+. Add notes under Unreleased in CHANGELOG.md.
+Python 3.11+ and Rust 1.100+. Preview finalizing the initial version without a
+version bump, then check both packages without uploading anything:
 
 ```sh
-python3 scripts/release.py --bump minor --dry-run
+python3 scripts/release.py --publish --dry-run
+cargo package --workspace
 ```
 
-Without --publish the script prepares changes locally. Publishing requires Cargo and gh credentials, a clean master branch, archive verification and core-before-facade publication.
+The preview makes no changes. For later versions, put release notes under
+`Unreleased` and use `--bump patch|minor|major --dry-run` to preview a bump.
+Actual publication needs a clean `master` checkout at `origin/master` and
+Cargo/GitHub credentials. The release script verifies and publishes the core
+before the facade, then creates the tag and GitHub release.
 
 ## License
 

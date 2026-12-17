@@ -48,12 +48,17 @@ pub trait DescribedSet: CapabilitySet + 'static {
     /// Iterates over enabled flags without allocating.
     #[inline]
     fn enabled(self) -> impl Iterator<Item = &'static Flag<Self>> {
-        Self::FLAGS.iter().filter(move |flag| self.contains(flag.value))
+        Self::FLAGS
+            .iter()
+            .filter(move |flag| self.contains(flag.value))
     }
 
     /// Looks up a declaration by its exact name.
     fn named(name: &str) -> Option<Self> {
-        Self::FLAGS.iter().find(|flag| flag.name == name).map(|flag| flag.value)
+        Self::FLAGS
+            .iter()
+            .find(|flag| flag.name == name)
+            .map(|flag| flag.value)
     }
 }
 
@@ -335,6 +340,9 @@ mod tests {
                 assert_eq!(left.intersection(right).bits(), a & b);
                 assert_eq!(left.difference(right).bits(), a & !b);
                 assert_eq!(left.contains(right), a & b == b);
+                assert_eq!(left.intersects(right), a & b != 0);
+                assert_eq!(left.is_empty(), a == 0);
+                assert_eq!(left.count(), a.count_ones());
                 match left.require(right) {
                     Ok(()) => assert_eq!(a & b, b),
                     Err(error) => {
@@ -373,8 +381,15 @@ mod addition_tests {
     #[test]
     fn additions_are_not_available_by_default() {
         assert_eq!(Provider.additions(), Extra::empty());
+        assert!(Provider.additions().is_empty());
+        assert!(!Provider.additions().intersects(Extra::EVENTUAL_MONITORING));
+        assert!(Extra::ALL.contains(Extra::EVENTUAL_MONITORING));
+        assert_eq!(Extra::ALL.count(), 1);
         assert_eq!(
-            Provider.require_additions(Extra::EVENTUAL_MONITORING).unwrap_err().missing(),
+            Provider
+                .require_additions(Extra::EVENTUAL_MONITORING)
+                .unwrap_err()
+                .missing(),
             Extra::EVENTUAL_MONITORING
         );
         assert_eq!(Extra::ALL.bits(), 1);
@@ -474,6 +489,13 @@ mod requirement_tests {
                         .with_any(Flags::from_bits(any).unwrap())
                         .evaluate(Flags::from_bits(available).unwrap());
                     let missing = all & !available;
+                    let observed = Flags::from_bits(available).unwrap();
+                    let mandatory = Flags::from_bits(all).unwrap();
+                    let alternatives = Flags::from_bits(any).unwrap();
+                    assert_eq!(observed.contains(mandatory), missing == 0);
+                    assert_eq!(observed.intersects(alternatives), available & any != 0);
+                    assert_eq!(observed.count(), available.count_ones());
+                    assert_eq!(observed.is_empty(), available == 0);
                     let alternatives = if any & available == 0 { any } else { 0 };
                     match result {
                         Ok(()) => assert_eq!(missing | alternatives, 0),
@@ -511,8 +533,6 @@ macro_rules! requirements {
 
 #[cfg(test)]
 mod ergonomic_tests {
-    use super::*;
-
     capabilities! { Flags: u64 { A = 1, B = 2, C = 4 } }
     const AB: Flags = capability_set!(Flags; A, B);
 
@@ -527,25 +547,30 @@ mod ergonomic_tests {
         assert!(AB.contains(Flags::B));
         assert!(capability_set!(Flags;).is_empty());
         assert_eq!(Flags::from_bits(AB.bits()), Some(AB));
-        assert!(requirements!(Flags; all: [A], any: [B, C]).evaluate(AB).is_ok());
+        assert!(
+            requirements!(Flags; all: [A], any: [B, C])
+                .evaluate(AB)
+                .is_ok()
+        );
     }
 }
 
 /// Common imports for consumers of the capability engine.
 pub mod prelude {
-    pub use crate::{Availability, AvailabilityProvider, ContextError, InvalidAvailability, Unavailable, require_for};
-    pub use crate::{Expression, capability_expr};
     pub use crate::{
-        AdditionProvider, AdditionSet, CapabilityProvider, CapabilitySet, DescribedSet, Flag, NativeSet,
-        RequirementFailure, Requirements, Unsupported, Snapshot, additions, capabilities, capability_set,
-        requirements, capability_provider, addition_provider,
+        AdditionProvider, AdditionSet, CapabilityProvider, CapabilitySet, DescribedSet, Flag,
+        NativeSet, RequirementFailure, Requirements, Snapshot, Unsupported, addition_provider,
+        additions, capabilities, capability_provider, capability_set, requirements,
     };
+    pub use crate::{
+        Availability, AvailabilityProvider, ContextError, InvalidAvailability, Unavailable,
+        require_for,
+    };
+    pub use crate::{Expression, capability_expr};
 }
 
 #[cfg(test)]
 mod conditional_tests {
-    use super::*;
-
     capabilities! {
         Flags: u32 {
             /// Always present.
@@ -617,6 +642,8 @@ mod metadata_tests {
         let p = Provider(Flags::A, Extra::FALLBACK);
         assert!(p.supports(Flags::A));
         assert!(!p.supports(Flags::B));
+        assert!(p.capabilities().contains(Flags::A));
+        assert!(p.additions().contains(Extra::FALLBACK));
         assert!(p.require_additions(Extra::FALLBACK).is_ok());
         assert_eq!(Flags::FLAGS.len(), 2);
         assert_eq!(Flags::named("HIDDEN"), None);
@@ -710,6 +737,19 @@ mod snapshot_tests {
         assert_eq!(first.union(second).additions, Extra::EVENTUAL);
         assert_eq!(first.intersection(second).native, Native::empty());
         assert_eq!(first.intersection(second).additions, Extra::empty());
+        assert!(first.native.contains(Native::READ));
+        assert!(!first.native.intersects(Native::WRITE));
+        assert_eq!(first.native.count(), 1);
+        assert!(first.intersection(second).native.is_empty());
+        assert_eq!(Native::from_bits(first.native.bits()), Some(first.native));
+        assert!(first.additions.contains(Extra::EVENTUAL));
+        assert!(first.additions.intersects(Extra::EVENTUAL));
+        assert_eq!(first.additions.count(), 1);
+        assert!(first.intersection(second).additions.is_empty());
+        assert_eq!(
+            Extra::from_bits(first.additions.bits()),
+            Some(first.additions)
+        );
     }
 }
 
@@ -774,7 +814,15 @@ mod expression_tests {
         let expr = capability_expr!(and(all(Flags::A), or(all(Flags::B), not(any(Flags::C)))));
         for bits in 0..8 {
             let available = Flags::from_bits(bits).unwrap();
-            assert_eq!(expr.matches(available), bits & 1 != 0 && (bits & 2 != 0 || bits & 4 == 0));
+            assert_eq!(available.bits(), bits);
+            assert_eq!(available.count(), bits.count_ones());
+            assert_eq!(available.is_empty(), bits == 0);
+            assert_eq!(available.contains(Flags::A), bits & 1 != 0);
+            assert_eq!(available.intersects(Flags::C), bits & 4 != 0);
+            assert_eq!(
+                expr.matches(available),
+                bits & 1 != 0 && (bits & 2 != 0 || bits & 4 == 0)
+            );
         }
         assert!(Expression::And(&[]).matches(Flags::empty()));
         assert!(!Expression::Or(&[]).matches(Flags::ALL));
@@ -819,26 +867,41 @@ impl<S: CapabilitySet> Availability<S> {
         let unsupported_ready = ready.difference(supported);
         let unsupported_authorized = authorized.difference(supported);
         if unsupported_ready != S::empty() || unsupported_authorized != S::empty() {
-            return Err(InvalidAvailability { unsupported_ready, unsupported_authorized });
+            return Err(InvalidAvailability {
+                unsupported_ready,
+                unsupported_authorized,
+            });
         }
-        Ok(Self { supported, ready, authorized })
+        Ok(Self {
+            supported,
+            ready,
+            authorized,
+        })
     }
 
     /// Returns implemented capabilities.
     #[inline]
-    pub fn supported(self) -> S { self.supported }
+    pub fn supported(self) -> S {
+        self.supported
+    }
 
     /// Returns currently ready capabilities.
     #[inline]
-    pub fn ready(self) -> S { self.ready }
+    pub fn ready(self) -> S {
+        self.ready
+    }
 
     /// Returns currently authorized capabilities.
     #[inline]
-    pub fn authorized(self) -> S { self.authorized }
+    pub fn authorized(self) -> S {
+        self.authorized
+    }
 
     /// Returns the intersection of readiness and authorization.
     #[inline]
-    pub fn executable(self) -> S { self.ready.intersection(self.authorized) }
+    pub fn executable(self) -> S {
+        self.ready.intersection(self.authorized)
+    }
 
     /// Diagnoses a request without attempting the underlying operation.
     #[inline]
@@ -881,6 +944,11 @@ mod availability_tests {
                     assert_eq!(context.supported().bits(), supported);
                     assert_eq!(context.ready().bits(), ready);
                     assert_eq!(context.authorized().bits(), authorized);
+                    let executable = context.executable();
+                    assert_eq!(executable.is_empty(), ready & authorized == 0);
+                    assert_eq!(executable.count(), (ready & authorized).count_ones());
+                    assert_eq!(executable.contains(Flags::A), ready & authorized & 1 != 0);
+                    assert_eq!(executable.intersects(Flags::C), ready & authorized & 4 != 0);
                     for requested in 0..8 {
                         let result = context.require(Flags::from_bits(requested).unwrap());
                         if requested & !(ready & authorized) == 0 {
@@ -889,7 +957,10 @@ mod availability_tests {
                             let error = result.unwrap_err();
                             assert_eq!(error.unsupported.bits(), requested & !supported);
                             assert_eq!(error.not_ready.bits(), requested & supported & !ready);
-                            assert_eq!(error.unauthorized.bits(), requested & supported & !authorized);
+                            assert_eq!(
+                                error.unauthorized.bits(),
+                                requested & supported & !authorized
+                            );
                         }
                     }
                 }
@@ -901,8 +972,11 @@ mod availability_tests {
 
 impl<S: core::fmt::Debug> core::fmt::Display for InvalidAvailability<S> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(f, "unsupported ready flags: {:?}; unsupported authorized flags: {:?}",
-            self.unsupported_ready, self.unsupported_authorized)
+        write!(
+            f,
+            "unsupported ready flags: {:?}; unsupported authorized flags: {:?}",
+            self.unsupported_ready, self.unsupported_authorized
+        )
     }
 }
 
@@ -910,8 +984,11 @@ impl<S: core::fmt::Debug> core::error::Error for InvalidAvailability<S> {}
 
 impl<S: core::fmt::Debug> core::fmt::Display for Unavailable<S> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(f, "unsupported: {:?}; not ready: {:?}; unauthorized: {:?}",
-            self.unsupported, self.not_ready, self.unauthorized)
+        write!(
+            f,
+            "unsupported: {:?}; not ready: {:?}; unauthorized: {:?}",
+            self.unsupported, self.not_ready, self.unauthorized
+        )
     }
 }
 
@@ -919,7 +996,6 @@ impl<S: core::fmt::Debug> core::error::Error for Unavailable<S> {}
 
 #[cfg(test)]
 mod collection_tests {
-    use super::*;
     capabilities! { pub Flags: u128 { A = 1, B = 1 << 127 } }
 
     #[test]
@@ -937,6 +1013,7 @@ mod collection_tests {
         assert_eq!(collected.bits(), 1 | (1 << 127));
         assert_eq!(collected.count(), 2);
         assert!(collected.intersects(Flags::B));
+        assert!(collected.contains(Flags::A | Flags::B));
         assert_eq!(Flags::from_bits(2), None);
     }
 }
@@ -973,7 +1050,8 @@ pub fn require_for<P: AvailabilityProvider + ?Sized>(
     target: &P::Target,
     requested: P::Set,
 ) -> Result<(), ContextError<P::Set, P::Error>> {
-    provider.availability(target)
+    provider
+        .availability(target)
         .map_err(ContextError::Observation)?
         .require(requested)
         .map_err(ContextError::Requirement)
@@ -1005,11 +1083,20 @@ mod context_provider_tests {
     fn observation_failure_is_not_denial() {
         let p = Provider(Cell::new(0));
         assert_eq!(require_for(&p, "known", Flags::READ), Ok(()));
-        assert_eq!(require_for(&p, "unknown", Flags::READ), Err(ContextError::Observation(7)));
+        assert_eq!(
+            require_for(&p, "unknown", Flags::READ),
+            Err(ContextError::Observation(7))
+        );
         match require_for(&p, "known", Flags::WRITE) {
             Err(ContextError::Requirement(error)) => assert_eq!(error.unauthorized, Flags::WRITE),
             other => panic!("unexpected result: {other:?}"),
         }
         assert_eq!(p.0.get(), 3);
+        let known = p.availability("known").unwrap();
+        let executable = known.executable();
+        assert!(!executable.is_empty());
+        assert!(!executable.intersects(Flags::WRITE));
+        assert_eq!(executable.count(), 1);
+        assert_eq!(Flags::from_bits(executable.bits()), Some(Flags::READ));
     }
 }
