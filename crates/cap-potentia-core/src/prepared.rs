@@ -37,10 +37,7 @@ impl<S: CapabilitySet, const N: usize> PreparedExpression<S, N> {
                 accepted |= 1u64 << index;
             }
         }
-        Some(Self {
-            flags,
-            accepted,
-        })
+        Some(Self { flags, accepted })
     }
 
     /// Returns None for snapshots outside the prepared domain or containing

@@ -68,10 +68,14 @@ fn prepared_full_table() {
     .unwrap();
     for bits in 0..64 {
         let available = Wide::from_bits(bits).unwrap();
-        assert_eq!(
-            prepared.matches(available),
-            Some(expression.matches(available))
-        );
+        assert_eq!(available.bits(), bits);
+        assert_eq!(available.is_empty(), bits == 0);
+        assert_eq!(available.count(), bits.count_ones());
+        let expected = available.contains(Wide::A | Wide::F)
+            || (available.intersects(Wide::B | Wide::D)
+                && !available.intersects(Wide::C | Wide::E));
+        assert_eq!(expression.matches(available), expected);
+        assert_eq!(prepared.matches(available), Some(expected));
     }
     let empty = PreparedExpression::new(&Expression::All(Wide::empty()), []).unwrap();
     assert_eq!(empty.matches(Wide::empty()), Some(true));
