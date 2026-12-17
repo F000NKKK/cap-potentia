@@ -1,6 +1,6 @@
 #![no_std]
 #![forbid(unsafe_code)]
-//! Portable, domain-typed capability requirements.
+#![doc = include_str!("../README.md")]
 
 mod availability;
 mod error;
