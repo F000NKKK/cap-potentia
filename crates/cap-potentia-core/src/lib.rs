@@ -29,6 +29,26 @@ pub trait CapabilitySet: Copy + Eq {
     }
 }
 
+/// Marker for native capability sets.
+pub trait NativeSet: CapabilitySet {}
+
+/// Marker for explicitly opted-in alternative guarantees.
+pub trait AdditionSet: CapabilitySet {}
+
+/// Reports optional additions independently of native capabilities.
+pub trait AdditionProvider {
+    /// Domain-specific addition set.
+    type Set: AdditionSet;
+    /// Available additions; availability does not activate them.
+    fn additions(&self) -> Self::Set {
+        Self::Set::empty()
+    }
+    /// Checks an explicit addition requirement.
+    fn require_additions(&self, requested: Self::Set) -> Result<(), Unsupported<Self::Set>> {
+        self.additions().require(requested)
+    }
+}
+
 /// A failed capability requirement.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Unsupported<S> {
@@ -62,7 +82,7 @@ impl<S: CapabilitySet + core::fmt::Debug> core::error::Error for Unsupported<S> 
 /// Reports native capabilities, without implying authorization.
 pub trait CapabilityProvider {
     /// Domain-specific capability set.
-    type Set: CapabilitySet;
+    type Set: NativeSet;
     /// Currently available native capabilities.
     fn capabilities(&self) -> Self::Set;
     /// Checks a requirement against one observed snapshot.
@@ -92,6 +112,35 @@ pub trait CapabilityProvider {
 /// ```
 #[macro_export]
 macro_rules! capabilities {
+    ($(#[$meta:meta])* $vis:vis $name:ident : $bits:ty { $($flags:tt)* }) => {
+        $crate::__potentia_set!($(#[$meta])* $vis $name : $bits { $($flags)* });
+        impl $crate::NativeSet for $name {}
+    };
+}
+
+/// Declares a separate set of opt-in additions.
+///
+/// ```compile_fail
+/// use cap_potentia_core::{additions, CapabilityProvider};
+/// additions! { pub Extra: u32 { FALLBACK = 1 } }
+/// struct Provider;
+/// impl CapabilityProvider for Provider {
+///     type Set = Extra;
+///     fn capabilities(&self) -> Extra { Extra::FALLBACK }
+/// }
+/// ```
+#[macro_export]
+macro_rules! additions {
+    ($(#[$meta:meta])* $vis:vis $name:ident : $bits:ty { $($flags:tt)* }) => {
+        $crate::__potentia_set!($(#[$meta])* $vis $name : $bits { $($flags)* });
+        impl $crate::AdditionSet for $name {}
+    };
+}
+
+/// Shared implementation of the declaration macros.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __potentia_set {
     ($(#[$meta:meta])* $vis:vis $name:ident : $bits:ty {
         $($(#[$flag_meta:meta])* $flag:ident = $value:expr),* $(,)?
     }) => {
@@ -175,5 +224,33 @@ mod tests {
         assert_eq!(Test::READ.bits(), 1);
         assert_eq!(Test::WRITE.bits(), 2);
         assert_eq!(Test::WATCH.bits(), 4);
+    }
+}
+
+#[cfg(test)]
+mod addition_tests {
+    use super::*;
+
+    additions! {
+        Extra: u32 {
+            EVENTUAL_MONITORING = 1,
+        }
+    }
+
+    struct Provider;
+
+    impl AdditionProvider for Provider {
+        type Set = Extra;
+    }
+
+    #[test]
+    fn additions_are_not_available_by_default() {
+        assert_eq!(Provider.additions(), Extra::empty());
+        assert_eq!(
+            Provider.require_additions(Extra::EVENTUAL_MONITORING).unwrap_err().missing(),
+            Extra::EVENTUAL_MONITORING
+        );
+        assert_eq!(Extra::ALL.bits(), 1);
+        assert_eq!(Extra::from_bits(2), None);
     }
 }
