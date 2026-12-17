@@ -125,6 +125,17 @@ pub trait CapabilityProvider {
 }
 
 /// Declares a domain-specific capability set with explicit, stable bit masks.
+/// Apply type-level `cfg` to the macro invocation, not inside it.
+///
+/// ```compile_fail
+/// cap_potentia_core::capabilities! { Bad: u8 { A = 1, B = 1 } }
+/// ```
+/// ```compile_fail
+/// cap_potentia_core::capabilities! { Bad: u8 { A = 3 } }
+/// ```
+/// ```compile_fail
+/// cap_potentia_core::capabilities! { Bad: u8 { A = 0 } }
+/// ```
 ///
 /// Unknown bits are rejected by `from_bits`. Masks must be distinct single bits.
 ///
@@ -141,8 +152,8 @@ pub trait CapabilityProvider {
 /// ```
 #[macro_export]
 macro_rules! capabilities {
-    ($(#[$meta:meta])* $vis:vis $name:ident : $bits:ty { $($flags:tt)* }) => {
-        $crate::__potentia_set!($(#[$meta])* $vis $name : $bits { $($flags)* });
+    ($(#[doc = $doc:literal])* $vis:vis $name:ident : $bits:ty { $($flags:tt)* }) => {
+        $crate::__potentia_set!($(#[doc = $doc])* $vis $name : $bits { $($flags)* });
         impl $crate::NativeSet for $name {}
     };
 }
@@ -160,8 +171,8 @@ macro_rules! capabilities {
 /// ```
 #[macro_export]
 macro_rules! additions {
-    ($(#[$meta:meta])* $vis:vis $name:ident : $bits:ty { $($flags:tt)* }) => {
-        $crate::__potentia_set!($(#[$meta])* $vis $name : $bits { $($flags)* });
+    ($(#[doc = $doc:literal])* $vis:vis $name:ident : $bits:ty { $($flags:tt)* }) => {
+        $crate::__potentia_set!($(#[doc = $doc])* $vis $name : $bits { $($flags)* });
         impl $crate::AdditionSet for $name {}
     };
 }
@@ -170,10 +181,10 @@ macro_rules! additions {
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __potentia_set {
-    ($(#[$meta:meta])* $vis:vis $name:ident : $bits:ty {
+    ($(#[doc = $type_doc:literal])* $vis:vis $name:ident : $bits:ty {
         $($(#[cfg($condition:meta)])* $(#[doc = $doc:literal])* $flag:ident = $value:expr),* $(,)?
     }) => {
-        $(#[$meta])*
+        $(#[doc = $type_doc])*
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
         #[repr(transparent)]
         $vis struct $name($bits);
@@ -865,3 +876,21 @@ mod availability_tests {
         assert_eq!(Flags::A | Flags::B | Flags::C, Flags::ALL);
     }
 }
+
+impl<S: core::fmt::Debug> core::fmt::Display for InvalidAvailability<S> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "unsupported ready flags: {:?}; unsupported authorized flags: {:?}",
+            self.unsupported_ready, self.unsupported_authorized)
+    }
+}
+
+impl<S: core::fmt::Debug> core::error::Error for InvalidAvailability<S> {}
+
+impl<S: core::fmt::Debug> core::fmt::Display for Unavailable<S> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "unsupported: {:?}; not ready: {:?}; unauthorized: {:?}",
+            self.unsupported, self.not_ready, self.unauthorized)
+    }
+}
+
+impl<S: core::fmt::Debug> core::error::Error for Unavailable<S> {}
