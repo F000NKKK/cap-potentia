@@ -30,6 +30,11 @@ fn main() {
     let baseline_sets: [Baseline; 8] =
         core::array::from_fn(|i| Baseline::from_bits(i as u64).unwrap());
     let requirement = Requirements::all(Native::READ).with_any(Native::WRITE | Native::WATCH);
+    for i in 0..8 {
+        let expected = baseline_sets[i].contains(Baseline::READ)
+            && baseline_sets[i].intersects(Baseline::WRITE | Baseline::WATCH);
+        assert_eq!(requirement.evaluate(native_sets[i]).is_ok(), expected);
+    }
     for round in 0..6 {
         println!("round {}", round + 1);
         let native = || {
@@ -38,6 +43,12 @@ fn main() {
             });
             measure("potentia compound requirement", n, |i| {
                 black_box(requirement).evaluate(black_box(native_sets[(i & 7) as usize])).is_ok()
+            });
+            measure("potentia contextual check", n, |i| {
+                let ready = black_box(native_sets[(i & 7) as usize]);
+                let authorized = black_box(native_sets[((i >> 3) & 7) as usize]);
+                Availability::new(Native::ALL, ready, authorized)
+                    .unwrap().require(black_box(Native::READ)).is_ok()
             });
             measure("potentia contains", n, |i| {
                 Native::from_bits(black_box(i & 7)).unwrap().contains(Native::READ)
@@ -56,6 +67,13 @@ fn main() {
                 let mandatory = black_box(Baseline::READ);
                 let alternatives = black_box(Baseline::WRITE | Baseline::WATCH);
                 available.contains(mandatory) && available.intersects(alternatives)
+            });
+            measure("bitflags contextual check", n, |i| {
+                let ready = black_box(baseline_sets[(i & 7) as usize]);
+                let authorized = black_box(baseline_sets[((i >> 3) & 7) as usize]);
+                let supported = Baseline::all();
+                assert!(supported.contains(ready | authorized));
+                (supported & ready & authorized).contains(black_box(Baseline::READ))
             });
             measure("bitflags contains", n, |i| {
                 Baseline::from_bits(black_box(i & 7)).unwrap().contains(Baseline::READ)
