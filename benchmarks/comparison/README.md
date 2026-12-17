@@ -3,7 +3,7 @@
 Run from the repository root:
 
 ```sh
-cargo run --release --manifest-path benchmarks/comparison/Cargo.toml
+cargo run --release --locked --manifest-path benchmarks/comparison/Cargo.toml
 ```
 
 The isolated workspace compares Cap Potentia with bitflags using u64 masks.

@@ -7,5 +7,5 @@ mod ergonomic_tests;
 mod expression_tests;
 mod metadata_tests;
 mod requirement_tests;
+mod set_algebra_tests;
 mod snapshot_tests;
-mod tests;
