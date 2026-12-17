@@ -6,6 +6,9 @@
 
 ### Universal Capability Engine for Rust
 
+[![Crates.io](https://img.shields.io/crates/v/cap-potentia.svg)](https://crates.io/crates/cap-potentia)
+[![docs.rs](https://docs.rs/cap-potentia/badge.svg)](https://docs.rs/cap-potentia)
+[![Downloads](https://img.shields.io/crates/d/cap-potentia.svg)](https://crates.io/crates/cap-potentia)
 [![CI](https://github.com/F000NKKK/cap-potentia/actions/workflows/ci.yml/badge.svg)](https://github.com/F000NKKK/cap-potentia/actions/workflows/ci.yml)
 [![License: MPL 2.0](https://img.shields.io/badge/license-MPL--2.0-blue.svg)](LICENSE)
 [![MSRV](https://img.shields.io/badge/MSRV-1.100-lightgrey.svg)](Cargo.toml)
@@ -17,7 +20,7 @@
 
 🇺🇸 **English** | 🇷🇺 [Русский](README.ru.md)
 
-[Architecture](ARCHITECTURE.md) • [Changelog](CHANGELOG.md) • [Source](crates/) • [Release tooling](scripts/release.py)
+[crates.io](https://crates.io/crates/cap-potentia) • [API docs](https://docs.rs/cap-potentia) • [Architecture](ARCHITECTURE.md) • [Changelog](CHANGELOG.md) • [Source](crates/) • [Release tooling](scripts/release.py)
 
 </div>
 
@@ -27,7 +30,7 @@
 
 Cap Potentia is a foundational library for describing and checking capabilities independently of operating system and application domain.
 
-> Status: 0.1.0 in development, not published.
+> Released: 0.1.0.
 
 - Declare typed native capabilities and opt-in additions with separate macros.
 - Evaluate mandatory flags, alternatives and nested Boolean expressions against a captured set.
@@ -64,12 +67,40 @@ The core is OS-independent. Linux, Windows and macOS are CI targets; system oper
 
 ## Installation
 
-Use a local checkout until the first release.
+Install from crates.io (Rust 1.100.0+, edition 2024).
 
 ```toml
 [dependencies]
-cap-potentia = { path = "../cap-potentia/crates/cap-potentia" }
+cap-potentia = "0.1.0"
 ```
+
+## Quick Start
+
+```rust
+use cap_potentia::prelude::*;
+
+capabilities! { Native: u8 { READ = 1, WRITE = 2 } }
+
+struct Reader;
+capability_provider!(Reader, Native, |_reader| Native::READ);
+
+let available = Reader.capabilities();
+assert!(Reader.supports(Native::READ));
+assert!(capability_matches!(available; and(all(Native::READ), not(any(Native::WRITE)))));
+
+let expression = capability_expr!(all(Native::READ));
+let prepared = PreparedExpression::new(&expression, [Native::READ, Native::WRITE]).unwrap();
+assert_eq!(prepared.matches(available), Some(true));
+```
+
+Extended example with additions, Snapshot and Availability: [cap-potentia](crates/cap-potentia/README.md).
+
+## Documentation
+
+| Crate | crates.io | docs.rs |
+| --- | --- | --- |
+| cap-potentia | [Registry](https://crates.io/crates/cap-potentia) | [API](https://docs.rs/cap-potentia) |
+| cap-potentia-core | [Registry](https://crates.io/crates/cap-potentia-core) | [API](https://docs.rs/cap-potentia-core) |
 
 ## Performance
 
@@ -88,11 +119,10 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 
 ## Workspace releases
 
-Python 3.11+ and Rust 1.100+. Preview finalizing the initial version without a
-version bump, then check both packages without uploading anything:
+Python 3.11+ and Rust 1.100+. Preview the next minor release and check both packages without uploading anything:
 
 ```sh
-python3 scripts/release.py --publish --dry-run
+python3 scripts/release.py --bump minor --publish --dry-run
 cargo package --workspace
 ```
 

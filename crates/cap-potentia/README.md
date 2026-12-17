@@ -4,6 +4,9 @@
 
 ### Universal Capability Engine for Rust
 
+[![Crates.io](https://img.shields.io/crates/v/cap-potentia.svg)](https://crates.io/crates/cap-potentia)
+[![docs.rs](https://docs.rs/cap-potentia/badge.svg)](https://docs.rs/cap-potentia)
+[![Downloads](https://img.shields.io/crates/d/cap-potentia.svg)](https://crates.io/crates/cap-potentia)
 [![CI](https://github.com/F000NKKK/cap-potentia/actions/workflows/ci.yml/badge.svg)](https://github.com/F000NKKK/cap-potentia/actions/workflows/ci.yml)
 [![License: MPL 2.0](https://img.shields.io/badge/license-MPL--2.0-blue.svg)](https://github.com/F000NKKK/cap-potentia/blob/master/LICENSE)
 [![MSRV](https://img.shields.io/badge/MSRV-1.100-lightgrey.svg)](https://github.com/F000NKKK/cap-potentia/blob/master/Cargo.toml)
@@ -37,11 +40,11 @@ It performs no system probes or permission changes.
 ## Installation
 
 Version 0.1.0 requires Rust 1.100.0 or newer (edition 2024).
-The initial release is not published yet. Use a local checkout:
+Install from crates.io:
 
 ```toml
 [dependencies]
-cap-potentia = { path = "../cap-potentia/crates/cap-potentia" }
+cap-potentia = "0.1.0"
 ```
 
 No Cargo feature flags are required.
@@ -94,6 +97,9 @@ or partial flag groups. Preparation evaluates up to 64 subsets; its cost
 must be considered separately from lookup.
 
 ## Documentation
+
+- [Published API reference](https://docs.rs/cap-potentia)
+- [Registry package](https://crates.io/crates/cap-potentia)
 
 - [Benchmark methodology and reported baseline](https://github.com/F000NKKK/cap-potentia/tree/master/benchmarks/comparison)
 

@@ -6,6 +6,9 @@
 
 ### Универсальный движок возможностей для Rust
 
+[![Crates.io](https://img.shields.io/crates/v/cap-potentia.svg)](https://crates.io/crates/cap-potentia)
+[![docs.rs](https://docs.rs/cap-potentia/badge.svg)](https://docs.rs/cap-potentia)
+[![Downloads](https://img.shields.io/crates/d/cap-potentia.svg)](https://crates.io/crates/cap-potentia)
 [![CI](https://github.com/F000NKKK/cap-potentia/actions/workflows/ci.yml/badge.svg)](https://github.com/F000NKKK/cap-potentia/actions/workflows/ci.yml)
 [![License: MPL 2.0](https://img.shields.io/badge/license-MPL--2.0-blue.svg)](LICENSE)
 [![MSRV](https://img.shields.io/badge/MSRV-1.100-lightgrey.svg)](Cargo.toml)
@@ -17,7 +20,7 @@
 
 🇺🇸 [English](README.md) | 🇷🇺 **Русский**
 
-[Architecture](ARCHITECTURE.md) • [Changelog](CHANGELOG.md) • [Source](crates/) • [Release tooling](scripts/release.py)
+[crates.io](https://crates.io/crates/cap-potentia) • [API docs](https://docs.rs/cap-potentia) • [Architecture](ARCHITECTURE.md) • [Changelog](CHANGELOG.md) • [Source](crates/) • [Release tooling](scripts/release.py)
 
 </div>
 
@@ -27,7 +30,7 @@
 
 Cap Potentia — фундаментальная библиотека для описания и проверки возможностей независимо от операционной системы и предметной области.
 
-> Статус: версия 0.1.0 в разработке, не опубликована.
+> Опубликована версия 0.1.0.
 
 - Раздельные типы и макросы для нативных возможностей и явно подключаемых расширений.
 - Обязательные флаги, альтернативы и вложенные логические выражения на одном снимке.
@@ -47,12 +50,40 @@ Cap Potentia — фундаментальная библиотека для оп
 
 ## Установка
 
-До публикации используйте локальный checkout.
+Установка из crates.io (Rust 1.100.0+, edition 2024).
 
 ```toml
 [dependencies]
-cap-potentia = { path = "../cap-potentia/crates/cap-potentia" }
+cap-potentia = "0.1.0"
 ```
+
+## Быстрый старт
+
+```rust
+use cap_potentia::prelude::*;
+
+capabilities! { Native: u8 { READ = 1, WRITE = 2 } }
+
+struct Reader;
+capability_provider!(Reader, Native, |_reader| Native::READ);
+
+let available = Reader.capabilities();
+assert!(Reader.supports(Native::READ));
+assert!(capability_matches!(available; and(all(Native::READ), not(any(Native::WRITE)))));
+
+let expression = capability_expr!(all(Native::READ));
+let prepared = PreparedExpression::new(&expression, [Native::READ, Native::WRITE]).unwrap();
+assert_eq!(prepared.matches(available), Some(true));
+```
+
+Расширенный пример с additions, Snapshot и Availability: [cap-potentia](crates/cap-potentia/README.md).
+
+## Документация
+
+| Crate | crates.io | docs.rs |
+| --- | --- | --- |
+| cap-potentia | [Registry](https://crates.io/crates/cap-potentia) | [API](https://docs.rs/cap-potentia) |
+| cap-potentia-core | [Registry](https://crates.io/crates/cap-potentia-core) | [API](https://docs.rs/cap-potentia-core) |
 
 ## Производительность
 
@@ -71,11 +102,10 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 
 ## Публикация
 
-Python 3.11+ и Rust 1.100+. Чтобы проверить план первого релиза без
-повышения версии и собрать оба архива без загрузки:
+Python 3.11+ и Rust 1.100+. Чтобы проверить план следующего минорного релиза и собрать оба архива без загрузки:
 
 ```sh
-python3 scripts/release.py --publish --dry-run
+python3 scripts/release.py --bump minor --publish --dry-run
 cargo package --workspace
 ```
 
