@@ -64,5 +64,8 @@ fn contextual_error_preserves_source() {
         .unwrap_err();
     let requirement = ContextError::<Flags, ObservationFailure>::Requirement(unavailable);
     let source = requirement.source().unwrap();
-    assert_eq!(source.downcast_ref::<Unavailable<Flags>>(), Some(&unavailable));
+    assert_eq!(
+        source.downcast_ref::<Unavailable<Flags>>(),
+        Some(&unavailable)
+    );
 }
