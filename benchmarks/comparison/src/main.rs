@@ -50,6 +50,11 @@ fn main() {
                 Availability::new(Native::ALL, ready, authorized)
                     .unwrap().require(black_box(Native::READ)).is_ok()
             });
+            measure("potentia diagnostic", n, |i| {
+                let available = black_box(native_sets[(i & 7) as usize]);
+                black_box(requirement).evaluate(available)
+                    .err().map(|error| (error.missing_all.bits(), error.unsatisfied_any.bits(), error.available.bits()))
+            });
             measure("potentia contains", n, |i| {
                 Native::from_bits(black_box(i & 7)).unwrap().contains(Native::READ)
             });
@@ -74,6 +79,22 @@ fn main() {
                 let supported = Baseline::all();
                 assert!(supported.contains(ready | authorized));
                 (supported & ready & authorized).contains(black_box(Baseline::READ))
+            });
+            measure("bitflags diagnostic", n, |i| {
+                let available = black_box(baseline_sets[(i & 7) as usize]);
+                let mandatory = black_box(Baseline::READ);
+                let alternatives = black_box(Baseline::WRITE | Baseline::WATCH);
+                let missing = mandatory - available;
+                let unsatisfied = if available.intersects(alternatives) {
+                    Baseline::empty()
+                } else {
+                    alternatives
+                };
+                if missing.is_empty() && unsatisfied.is_empty() {
+                    None
+                } else {
+                    Some((missing.bits(), unsatisfied.bits(), available.bits()))
+                }
             });
             measure("bitflags contains", n, |i| {
                 Baseline::from_bits(black_box(i & 7)).unwrap().contains(Baseline::READ)
