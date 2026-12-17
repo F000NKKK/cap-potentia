@@ -8,13 +8,12 @@ use crate::{CapabilitySet, Expression};
 pub struct PreparedExpression<S, const N: usize> {
     flags: [S; N],
     accepted: u64,
-    domain: S,
 }
 
 impl<S: CapabilitySet, const N: usize> PreparedExpression<S, N> {
     /// Returns None for more than six flags, empty flags or overlapping flags.
     ///
-    /// Each supplied flag must be an independent atomic domain flag.
+    /// Supplied groups must be nonempty and disjoint. Partial groups are rejected at lookup.
     pub fn new(expression: &Expression<'_, S>, flags: [S; N]) -> Option<Self> {
         if N > 6 {
             return None;
@@ -41,7 +40,6 @@ impl<S: CapabilitySet, const N: usize> PreparedExpression<S, N> {
         Some(Self {
             flags,
             accepted,
-            domain,
         })
     }
 
@@ -49,17 +47,16 @@ impl<S: CapabilitySet, const N: usize> PreparedExpression<S, N> {
     /// only part of a supplied flag.
     #[inline]
     pub fn matches(&self, available: S) -> Option<bool> {
-        if !self.domain.contains(available) {
-            return None;
-        }
+        let mut reconstructed = S::empty();
         let mut index = 0usize;
         for (bit, flag) in self.flags.iter().enumerate() {
-            let present = available.intersection(*flag);
-            if present == *flag {
+            if available.contains(*flag) {
                 index |= 1 << bit;
-            } else if present != S::empty() {
-                return None;
+                reconstructed = reconstructed.union(*flag);
             }
+        }
+        if reconstructed != available {
+            return None;
         }
         Some(self.accepted & (1u64 << index) != 0)
     }
