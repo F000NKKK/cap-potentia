@@ -1,0 +1,23 @@
+use crate::*;
+
+capabilities! { pub Flags: u8 { A = 1, B = 2, C = 4 } }
+
+#[test]
+fn nested_expressions() {
+    let expr = capability_expr!(and(all(Flags::A), or(all(Flags::B), not(any(Flags::C)))));
+    for bits in 0..8 {
+        let available = Flags::from_bits(bits).unwrap();
+        assert_eq!(available.bits(), bits);
+        assert_eq!(available.count(), bits.count_ones());
+        assert_eq!(available.is_empty(), bits == 0);
+        assert_eq!(available.contains(Flags::A), bits & 1 != 0);
+        assert_eq!(available.intersects(Flags::C), bits & 4 != 0);
+        assert_eq!(
+            expr.matches(available),
+            bits & 1 != 0 && (bits & 2 != 0 || bits & 4 == 0)
+        );
+    }
+    assert!(Expression::And(&[]).matches(Flags::empty()));
+    assert!(!Expression::Or(&[]).matches(Flags::ALL));
+    assert!(!Expression::Any(Flags::empty()).matches(Flags::ALL));
+}
