@@ -1,0 +1,12 @@
+[package]
+name = "cap-potentia"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Portable capability contracts for Rust"
+readme = "README.md"
+
+[dependencies]
+cap-potentia-core.workspace = true

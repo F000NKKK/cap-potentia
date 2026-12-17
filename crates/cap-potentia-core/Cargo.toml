@@ -1,0 +1,9 @@
+[package]
+name = "cap-potentia-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Portable capability contracts"
+readme = "README.md"

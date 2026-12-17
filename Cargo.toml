@@ -1,12 +1,13 @@
-[package]
-name = "cap-potentia"
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MPL-2.0"
 repository = "https://github.com/F000NKKK/cap-potentia"
-description = "Portable capability contracts for Rust"
-readme = "README.md"
 
-[workspace]
-resolver = "3"
+[workspace.dependencies]
+cap-potentia-core = { path = "crates/cap-potentia-core", version = "0.1.0" }
