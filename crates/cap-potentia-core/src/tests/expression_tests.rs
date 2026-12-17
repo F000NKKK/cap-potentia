@@ -21,3 +21,15 @@ fn nested_expressions() {
     assert!(!Expression::Or(&[]).matches(Flags::ALL));
     assert!(!Expression::Any(Flags::empty()).matches(Flags::ALL));
 }
+
+#[test]
+fn static_matches_agree_with_tree() {
+    let expr = capability_expr!(and(all(Flags::A), or(all(Flags::B), not(any(Flags::C)))));
+    for bits in 0..8 {
+        let available = Flags::from_bits(bits).unwrap();
+        assert_eq!(
+            capability_matches!(available; and(all(Flags::A), or(all(Flags::B), not(any(Flags::C))))),
+            expr.matches(available)
+        );
+    }
+}

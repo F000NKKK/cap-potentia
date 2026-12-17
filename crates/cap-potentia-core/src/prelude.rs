@@ -8,4 +8,4 @@ pub use crate::{
 pub use crate::{
     Availability, AvailabilityProvider, ContextError, InvalidAvailability, Unavailable, require_for,
 };
-pub use crate::{Expression, capability_expr};
+pub use crate::{Expression, capability_expr, capability_matches};

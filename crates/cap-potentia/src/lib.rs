@@ -5,6 +5,6 @@ pub use cap_potentia_core::{
     AdditionProvider, AdditionSet, Availability, AvailabilityProvider, CapabilityProvider,
     CapabilitySet, ContextError, DescribedSet, Expression, Flag, InvalidAvailability, NativeSet,
     RequirementFailure, Requirements, Snapshot, Unavailable, Unsupported, addition_provider,
-    additions, capabilities, capability_expr, capability_provider, capability_set, prelude,
-    require_for, requirements,
+    additions, capabilities, capability_expr, capability_matches, capability_provider, capability_set,
+    prelude, require_for, requirements,
 };
