@@ -502,7 +502,7 @@ mod ergonomic_tests {
 pub mod prelude {
     pub use crate::{
         AdditionProvider, AdditionSet, CapabilityProvider, CapabilitySet, DescribedSet, Flag, NativeSet,
-        RequirementFailure, Requirements, Unsupported, additions, capabilities, capability_set,
+        RequirementFailure, Requirements, Unsupported, Snapshot, additions, capabilities, capability_set,
         requirements, capability_provider, addition_provider,
     };
 }
@@ -598,5 +598,82 @@ mod metadata_tests {
         assert!(Extra::empty().is_empty());
         assert_eq!(Extra::ALL.count(), 1);
         assert!(Extra::ALL.intersects(Extra::FALLBACK));
+    }
+}
+
+/// One explicitly captured view of a component's native and optional support.
+///
+/// Capturing both sets does not promise atomic observation by the provider.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Snapshot<N, A> {
+    /// Native support.
+    pub native: N,
+    /// Available but not automatically activated additions.
+    pub additions: A,
+}
+
+impl<N: NativeSet, A: AdditionSet> Snapshot<N, A> {
+    /// Captures each provider exactly once.
+    #[inline]
+    pub fn capture<P>(provider: &P) -> Self
+    where
+        P: CapabilityProvider<Set = N> + AdditionProvider<Set = A> + ?Sized,
+    {
+        Self {
+            native: provider.capabilities(),
+            additions: provider.additions(),
+        }
+    }
+
+    /// Combines independent observations when either component can serve a request.
+    #[inline]
+    pub fn union(self, other: Self) -> Self {
+        Self {
+            native: self.native.union(other.native),
+            additions: self.additions.union(other.additions),
+        }
+    }
+
+    /// Retains only support common to both components.
+    #[inline]
+    pub fn intersection(self, other: Self) -> Self {
+        Self {
+            native: self.native.intersection(other.native),
+            additions: self.additions.intersection(other.additions),
+        }
+    }
+}
+
+#[cfg(test)]
+mod snapshot_tests {
+    use super::*;
+    use core::cell::Cell;
+
+    capabilities! { pub Native: u8 { READ = 1, WRITE = 2 } }
+    additions! { pub Extra: u8 { EVENTUAL = 1 } }
+
+    struct Provider(Cell<u32>, Cell<u32>);
+    capability_provider!(Provider, Native, |p| {
+        p.0.set(p.0.get() + 1);
+        Native::READ
+    });
+    addition_provider!(Provider, Extra, |p| {
+        p.1.set(p.1.get() + 1);
+        Extra::EVENTUAL
+    });
+
+    #[test]
+    fn snapshot_preserves_independent_tiers() {
+        let p = Provider(Cell::new(0), Cell::new(0));
+        let first = Snapshot::capture(&p);
+        assert_eq!((p.0.get(), p.1.get()), (1, 1));
+        let second = Snapshot {
+            native: Native::WRITE,
+            additions: Extra::empty(),
+        };
+        assert_eq!(first.union(second).native, Native::ALL);
+        assert_eq!(first.union(second).additions, Extra::EVENTUAL);
+        assert_eq!(first.intersection(second).native, Native::empty());
+        assert_eq!(first.intersection(second).additions, Extra::empty());
     }
 }
