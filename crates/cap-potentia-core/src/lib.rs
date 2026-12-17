@@ -74,3 +74,106 @@ pub trait CapabilityProvider {
         self.capabilities().contains(requested)
     }
 }
+
+/// Declares a domain-specific capability set with explicit, stable bit masks.
+///
+/// Unknown bits are rejected by `from_bits`. Masks must be distinct single bits.
+///
+/// ```
+/// use cap_potentia_core::{capabilities, CapabilitySet};
+/// capabilities! {
+///     pub Network: u32 {
+///         READ = 1,
+///         WRITE = 2,
+///     }
+/// }
+/// assert!(Network::READ.union(Network::WRITE).contains(Network::READ));
+/// assert_eq!(Network::READ.require(Network::WRITE).unwrap_err().missing(), Network::WRITE);
+/// ```
+#[macro_export]
+macro_rules! capabilities {
+    ($(#[$meta:meta])* $vis:vis $name:ident : $bits:ty {
+        $($(#[$flag_meta:meta])* $flag:ident = $value:expr),* $(,)?
+    }) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+        #[repr(transparent)]
+        $vis struct $name($bits);
+
+        impl $name {
+            $($(#[$flag_meta])* pub const $flag: Self = Self($value);)*
+            /// All declared flags.
+            pub const ALL: Self = Self(0 $(| $value)*);
+            /// Returns an empty set.
+            pub const fn empty() -> Self { Self(0) }
+            /// Returns the underlying mask.
+            pub const fn bits(self) -> $bits { self.0 }
+            /// Rejects masks containing unknown flags.
+            pub const fn from_bits(bits: $bits) -> Option<Self> {
+                if bits & !Self::ALL.0 == 0 { Some(Self(bits)) } else { None }
+            }
+        }
+
+        const _: () = {
+            let mut seen: $bits = 0;
+            $(
+                assert!($name::$flag.0.count_ones() == 1);
+                assert!(seen & $name::$flag.0 == 0);
+                seen |= $name::$flag.0;
+            )*
+            let _ = seen;
+        };
+
+        impl $crate::CapabilitySet for $name {
+            #[inline]
+            fn empty() -> Self { Self::empty() }
+            #[inline]
+            fn intersection(self, other: Self) -> Self { Self(self.0 & other.0) }
+            #[inline]
+            fn union(self, other: Self) -> Self { Self(self.0 | other.0) }
+            #[inline]
+            fn difference(self, other: Self) -> Self { Self(self.0 & !other.0) }
+        }
+    };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    capabilities! {
+        Test: u32 {
+            READ = 1,
+            WRITE = 2,
+            WATCH = 4,
+        }
+    }
+
+    #[test]
+    fn exhaustive_set_operations() {
+        for a in 0..8 {
+            for b in 0..8 {
+                let left = Test::from_bits(a).unwrap();
+                let right = Test::from_bits(b).unwrap();
+                assert_eq!(left.union(right).bits(), a | b);
+                assert_eq!(left.intersection(right).bits(), a & b);
+                assert_eq!(left.difference(right).bits(), a & !b);
+                assert_eq!(left.contains(right), a & b == b);
+                match left.require(right) {
+                    Ok(()) => assert_eq!(a & b, b),
+                    Err(error) => {
+                        assert_eq!(error.requested(), right);
+                        assert_eq!(error.available(), left);
+                        assert_eq!(error.missing().bits(), b & !a);
+                    }
+                }
+            }
+        }
+        assert_eq!(Test::empty().bits(), 0);
+        assert_eq!(Test::ALL.bits(), 7);
+        assert_eq!(Test::from_bits(8), None);
+        assert_eq!(Test::READ.bits(), 1);
+        assert_eq!(Test::WRITE.bits(), 2);
+        assert_eq!(Test::WATCH.bits(), 4);
+    }
+}
