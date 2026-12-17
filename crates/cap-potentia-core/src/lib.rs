@@ -254,3 +254,111 @@ mod addition_tests {
         assert_eq!(Extra::from_bits(2), None);
     }
 }
+
+/// A conjunction of mandatory flags and an optional disjunction of alternatives.
+///
+/// An empty alternative set imposes no additional constraint.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Requirements<S> {
+    all: S,
+    any: S,
+}
+
+/// Diagnostic for a failed compound requirement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RequirementFailure<S> {
+    /// Mandatory flags that were absent.
+    pub missing_all: S,
+    /// Alternative flags, if none of them were available.
+    pub unsatisfied_any: S,
+    /// Snapshot used for evaluation.
+    pub available: S,
+}
+
+impl<S: CapabilitySet> Requirements<S> {
+    /// Constructs a requirement with mandatory flags only.
+    pub fn all(required: S) -> Self {
+        Self {
+            all: required,
+            any: S::empty(),
+        }
+    }
+
+    /// Requires at least one of these alternatives in addition to mandatory flags.
+    pub fn with_any(mut self, alternatives: S) -> Self {
+        self.any = alternatives;
+        self
+    }
+
+    /// Evaluates both clauses against the same snapshot.
+    #[inline]
+    pub fn evaluate(self, available: S) -> Result<(), RequirementFailure<S>> {
+        let missing_all = self.all.difference(available);
+        let empty = S::empty();
+        let unsatisfied_any = if self.any.intersection(available) == empty {
+            self.any
+        } else {
+            empty
+        };
+        if missing_all == empty && unsatisfied_any == empty {
+            Ok(())
+        } else {
+            Err(RequirementFailure {
+                missing_all,
+                unsatisfied_any,
+                available,
+            })
+        }
+    }
+}
+
+impl<S: core::fmt::Debug> core::fmt::Display for RequirementFailure<S> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "missing mandatory flags: {:?}; unsatisfied alternatives: {:?}",
+            self.missing_all, self.unsatisfied_any
+        )
+    }
+}
+
+impl<S: core::fmt::Debug> core::error::Error for RequirementFailure<S> {}
+
+#[cfg(test)]
+mod requirement_tests {
+    use super::*;
+
+    capabilities! {
+        Flags: u32 {
+            A = 1,
+            B = 2,
+            C = 4,
+        }
+    }
+
+    #[test]
+    fn exhaustive_compound_requirements() {
+        for all in 0..8 {
+            for any in 0..8 {
+                for available in 0..8 {
+                    let result = Requirements::all(Flags::from_bits(all).unwrap())
+                        .with_any(Flags::from_bits(any).unwrap())
+                        .evaluate(Flags::from_bits(available).unwrap());
+                    let missing = all & !available;
+                    let alternatives = if any & available == 0 { any } else { 0 };
+                    match result {
+                        Ok(()) => assert_eq!(missing | alternatives, 0),
+                        Err(error) => {
+                            assert_ne!(missing | alternatives, 0);
+                            assert_eq!(error.missing_all.bits(), missing);
+                            assert_eq!(error.unsatisfied_any.bits(), alternatives);
+                            assert_eq!(error.available.bits(), available);
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(Flags::ALL.bits(), 7);
+        assert_eq!(Flags::A.union(Flags::B).union(Flags::C), Flags::ALL);
+    }
+}
