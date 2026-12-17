@@ -13,10 +13,12 @@ pub trait CapabilitySet: Copy + Eq {
     /// Removes the flags in another set.
     fn difference(self, other: Self) -> Self;
     /// Checks whether every requested flag is present.
+    #[inline]
     fn contains(self, requested: Self) -> bool {
         self.intersection(requested) == requested
     }
     /// Requires every requested flag.
+    #[inline]
     fn require(self, requested: Self) -> Result<(), Unsupported<Self>> {
         if self.contains(requested) {
             Ok(())
@@ -90,6 +92,7 @@ pub trait CapabilityProvider {
         self.capabilities().require(requested)
     }
     /// Checks whether all requested capabilities are available.
+    #[inline]
     fn supports(&self, requested: Self::Set) -> bool {
         self.capabilities().contains(requested)
     }
@@ -153,11 +156,35 @@ macro_rules! __potentia_set {
             $($(#[$flag_meta])* pub const $flag: Self = Self($value);)*
             /// All declared flags.
             pub const ALL: Self = Self(0 $(| $value)*);
+            /// Checks whether no flags are set.
+            #[inline]
+            pub const fn is_empty(self) -> bool { self.0 == 0 }
+            /// Checks whether every requested flag is present.
+            #[inline]
+            pub const fn contains(self, other: Self) -> bool { self.0 & other.0 == other.0 }
+            /// Checks whether any flag is shared.
+            #[inline]
+            pub const fn intersects(self, other: Self) -> bool { self.0 & other.0 != 0 }
+            /// Combines two sets.
+            #[inline]
+            pub const fn union(self, other: Self) -> Self { Self(self.0 | other.0) }
+            /// Returns shared flags.
+            #[inline]
+            pub const fn intersection(self, other: Self) -> Self { Self(self.0 & other.0) }
+            /// Removes flags.
+            #[inline]
+            pub const fn difference(self, other: Self) -> Self { Self(self.0 & !other.0) }
+            /// Counts enabled flags.
+            #[inline]
+            pub const fn count(self) -> u32 { self.0.count_ones() }
             /// Returns an empty set.
+            #[inline]
             pub const fn empty() -> Self { Self(0) }
             /// Returns the underlying mask.
+            #[inline]
             pub const fn bits(self) -> $bits { self.0 }
             /// Rejects masks containing unknown flags.
+            #[inline]
             pub const fn from_bits(bits: $bits) -> Option<Self> {
                 if bits & !Self::ALL.0 == 0 { Some(Self(bits)) } else { None }
             }
@@ -173,6 +200,26 @@ macro_rules! __potentia_set {
             let _ = seen;
         };
 
+        impl core::ops::BitOr for $name {
+            type Output = Self;
+            #[inline]
+            fn bitor(self, rhs: Self) -> Self { self.union(rhs) }
+        }
+        impl core::ops::BitAnd for $name {
+            type Output = Self;
+            #[inline]
+            fn bitand(self, rhs: Self) -> Self { self.intersection(rhs) }
+        }
+        impl core::ops::Sub for $name {
+            type Output = Self;
+            #[inline]
+            fn sub(self, rhs: Self) -> Self { self.difference(rhs) }
+        }
+        impl core::ops::Not for $name {
+            type Output = Self;
+            #[inline]
+            fn not(self) -> Self { Self::ALL.difference(self) }
+        }
         impl $crate::CapabilitySet for $name {
             #[inline]
             fn empty() -> Self { Self::empty() }
@@ -277,6 +324,7 @@ pub struct RequirementFailure<S> {
 
 impl<S: CapabilitySet> Requirements<S> {
     /// Constructs a requirement with mandatory flags only.
+    #[inline]
     pub fn all(required: S) -> Self {
         Self {
             all: required,
@@ -285,6 +333,7 @@ impl<S: CapabilitySet> Requirements<S> {
     }
 
     /// Requires at least one of these alternatives in addition to mandatory flags.
+    #[inline]
     pub fn with_any(mut self, alternatives: S) -> Self {
         self.any = alternatives;
         self
@@ -360,5 +409,44 @@ mod requirement_tests {
         }
         assert_eq!(Flags::ALL.bits(), 7);
         assert_eq!(Flags::A.union(Flags::B).union(Flags::C), Flags::ALL);
+    }
+}
+
+/// Constructs a typed set in a const context, including an empty set.
+#[macro_export]
+macro_rules! capability_set {
+    ($domain:ty; $($flag:ident),* $(,)?) => {
+        <$domain>::empty() $(.union(<$domain>::$flag))*
+    };
+}
+
+/// Constructs mandatory and alternative requirements for one domain.
+#[macro_export]
+macro_rules! requirements {
+    ($domain:ty; all: [$($all:ident),* $(,)?], any: [$($any:ident),* $(,)?] $(,)?) => {
+        $crate::Requirements::all($crate::capability_set!($domain; $($all),*))
+            .with_any($crate::capability_set!($domain; $($any),*))
+    };
+}
+
+#[cfg(test)]
+mod ergonomic_tests {
+    use super::*;
+
+    capabilities! { Flags: u64 { A = 1, B = 2, C = 4 } }
+    const AB: Flags = capability_set!(Flags; A, B);
+
+    #[test]
+    fn const_sets_and_operators() {
+        assert_eq!(AB, Flags::A | Flags::B);
+        assert_eq!(AB & Flags::B, Flags::B);
+        assert_eq!(AB - Flags::A, Flags::B);
+        assert_eq!(!AB, Flags::C);
+        assert_eq!(AB.count(), 2);
+        assert!(AB.intersects(Flags::A));
+        assert!(AB.contains(Flags::B));
+        assert!(capability_set!(Flags;).is_empty());
+        assert_eq!(Flags::from_bits(AB.bits()), Some(AB));
+        assert!(requirements!(Flags; all: [A], any: [B, C]).evaluate(AB).is_ok());
     }
 }
