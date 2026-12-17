@@ -39,3 +39,30 @@ fn observation_failure_is_not_denial() {
     assert_eq!(executable.count(), 1);
     assert_eq!(Flags::from_bits(executable.bits()), Some(Flags::READ));
 }
+
+#[derive(Debug)]
+struct ObservationFailure;
+
+impl core::fmt::Display for ObservationFailure {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("observation failed")
+    }
+}
+
+impl core::error::Error for ObservationFailure {}
+
+#[test]
+fn contextual_error_preserves_source() {
+    use core::error::Error;
+
+    let observation = ContextError::<Flags, _>::Observation(ObservationFailure);
+    assert!(observation.source().unwrap().is::<ObservationFailure>());
+
+    let unavailable = Availability::new(Flags::ALL, Flags::ALL, Flags::READ)
+        .unwrap()
+        .require(Flags::WRITE)
+        .unwrap_err();
+    let requirement = ContextError::<Flags, ObservationFailure>::Requirement(unavailable);
+    let source = requirement.source().unwrap();
+    assert_eq!(source.downcast_ref::<Unavailable<Flags>>(), Some(&unavailable));
+}
