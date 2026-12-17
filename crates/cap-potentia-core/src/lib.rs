@@ -500,6 +500,7 @@ mod ergonomic_tests {
 
 /// Common imports for consumers of the capability engine.
 pub mod prelude {
+    pub use crate::{Expression, capability_expr};
     pub use crate::{
         AdditionProvider, AdditionSet, CapabilityProvider, CapabilitySet, DescribedSet, Flag, NativeSet,
         RequirementFailure, Requirements, Unsupported, Snapshot, additions, capabilities, capability_set,
@@ -675,5 +676,74 @@ mod snapshot_tests {
         assert_eq!(first.union(second).additions, Extra::EVENTUAL);
         assert_eq!(first.intersection(second).native, Native::empty());
         assert_eq!(first.intersection(second).additions, Extra::empty());
+    }
+}
+
+/// A borrowed logical expression over a single capability domain.
+///
+/// Evaluation short-circuits and does not allocate. Expression depth is
+/// controlled by the caller; this is not a parser for untrusted input.
+#[derive(Debug, Clone, Copy)]
+pub enum Expression<'a, S> {
+    /// Every flag in the set must be present.
+    All(S),
+    /// At least one flag in the set must be present.
+    Any(S),
+    /// Every child expression must hold.
+    And(&'a [Self]),
+    /// At least one child expression must hold.
+    Or(&'a [Self]),
+    /// The child expression must not hold.
+    Not(&'a Self),
+}
+
+impl<S: CapabilitySet> Expression<'_, S> {
+    /// Evaluates against one immutable support snapshot.
+    #[inline]
+    pub fn matches(&self, available: S) -> bool {
+        match self {
+            Self::All(required) => available.contains(*required),
+            Self::Any(required) => available.intersection(*required) != S::empty(),
+            Self::And(children) => children.iter().all(|child| child.matches(available)),
+            Self::Or(children) => children.iter().any(|child| child.matches(available)),
+            Self::Not(child) => !child.matches(available),
+        }
+    }
+}
+
+/// Constructs a borrowed logical capability expression.
+///
+/// Bind the result in the scope where its temporary child arrays live.
+#[macro_export]
+macro_rules! capability_expr {
+    (all($set:expr)) => { $crate::Expression::All($set) };
+    (any($set:expr)) => { $crate::Expression::Any($set) };
+    (and($($kind:ident($($args:tt)*)),* $(,)?)) => {
+        $crate::Expression::And(&[$($crate::capability_expr!($kind($($args)*))),*])
+    };
+    (or($($kind:ident($($args:tt)*)),* $(,)?)) => {
+        $crate::Expression::Or(&[$($crate::capability_expr!($kind($($args)*))),*])
+    };
+    (not($kind:ident($($args:tt)*))) => {
+        $crate::Expression::Not(&$crate::capability_expr!($kind($($args)*)))
+    };
+}
+
+#[cfg(test)]
+mod expression_tests {
+    use super::*;
+
+    capabilities! { pub Flags: u8 { A = 1, B = 2, C = 4 } }
+
+    #[test]
+    fn nested_expressions() {
+        let expr = capability_expr!(and(all(Flags::A), or(all(Flags::B), not(any(Flags::C)))));
+        for bits in 0..8 {
+            let available = Flags::from_bits(bits).unwrap();
+            assert_eq!(expr.matches(available), bits & 1 != 0 && (bits & 2 != 0 || bits & 4 == 0));
+        }
+        assert!(Expression::And(&[]).matches(Flags::empty()));
+        assert!(!Expression::Or(&[]).matches(Flags::ALL));
+        assert!(!Expression::Any(Flags::empty()).matches(Flags::ALL));
     }
 }
