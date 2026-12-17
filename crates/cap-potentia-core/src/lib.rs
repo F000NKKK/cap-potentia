@@ -14,14 +14,16 @@ mod snapshot;
 
 pub mod prelude;
 
-pub use availability::*;
-pub use error::*;
-pub use expression::*;
-pub use metadata::*;
-pub use provider::*;
-pub use requirements::*;
-pub use set::*;
-pub use snapshot::*;
+pub use availability::{
+    Availability, AvailabilityProvider, ContextError, InvalidAvailability, Unavailable, require_for,
+};
+pub use error::Unsupported;
+pub use expression::Expression;
+pub use metadata::{DescribedSet, Flag};
+pub use provider::{AdditionProvider, CapabilityProvider};
+pub use requirements::{RequirementFailure, Requirements};
+pub use set::{AdditionSet, CapabilitySet, NativeSet};
+pub use snapshot::Snapshot;
 
 #[cfg(test)]
 mod tests;
