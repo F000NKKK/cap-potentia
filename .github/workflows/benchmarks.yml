@@ -22,6 +22,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Test benchmark analysis
+        run: python -B benchmarks/comparison/test_summarize.py
       - name: Record environment
         shell: bash
         run: rustc -Vv > benchmark-environment.txt
