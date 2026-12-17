@@ -150,3 +150,23 @@ pub fn require_for<P: AvailabilityProvider + ?Sized>(
         .require(requested)
         .map_err(ContextError::Requirement)
 }
+
+impl<S: core::fmt::Debug, E: core::fmt::Display> core::fmt::Display for ContextError<S, E> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Observation(error) => write!(f, "capability observation failed: {error}"),
+            Self::Requirement(error) => core::fmt::Display::fmt(error, f),
+        }
+    }
+}
+
+impl<S: core::fmt::Debug + 'static, E: core::error::Error + 'static> core::error::Error
+    for ContextError<S, E>
+{
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::Observation(error) => Some(error),
+            Self::Requirement(error) => Some(error),
+        }
+    }
+}
