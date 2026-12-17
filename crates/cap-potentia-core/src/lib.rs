@@ -145,7 +145,7 @@ macro_rules! additions {
 #[macro_export]
 macro_rules! __potentia_set {
     ($(#[$meta:meta])* $vis:vis $name:ident : $bits:ty {
-        $($(#[$flag_meta:meta])* $flag:ident = $value:expr),* $(,)?
+        $($(#[cfg($condition:meta)])* $(#[doc = $doc:literal])* $flag:ident = $value:expr),* $(,)?
     }) => {
         $(#[$meta])*
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -153,9 +153,17 @@ macro_rules! __potentia_set {
         $vis struct $name($bits);
 
         impl $name {
-            $($(#[$flag_meta])* pub const $flag: Self = Self($value);)*
+            $($(#[cfg($condition)])* $(#[doc = $doc])* pub const $flag: Self = Self($value);)*
             /// All declared flags.
-            pub const ALL: Self = Self(0 $(| $value)*);
+            pub const ALL: Self = {
+                #[allow(unused_mut)]
+                let mut bits: $bits = 0;
+                $(
+                    $(#[cfg($condition)])*
+                    { bits |= $value; }
+                )*
+                Self(bits)
+            };
             /// Checks whether no flags are set.
             #[inline]
             pub const fn is_empty(self) -> bool { self.0 == 0 }
@@ -191,11 +199,15 @@ macro_rules! __potentia_set {
         }
 
         const _: () = {
+            #[allow(unused_mut)]
             let mut seen: $bits = 0;
             $(
-                assert!($name::$flag.0.count_ones() == 1);
-                assert!(seen & $name::$flag.0 == 0);
-                seen |= $name::$flag.0;
+                $(#[cfg($condition)])*
+                {
+                    assert!($name::$flag.0.count_ones() == 1);
+                    assert!(seen & $name::$flag.0 == 0);
+                    seen |= $name::$flag.0;
+                }
             )*
             let _ = seen;
         };
@@ -448,5 +460,43 @@ mod ergonomic_tests {
         assert!(capability_set!(Flags;).is_empty());
         assert_eq!(Flags::from_bits(AB.bits()), Some(AB));
         assert!(requirements!(Flags; all: [A], any: [B, C]).evaluate(AB).is_ok());
+    }
+}
+
+/// Common imports for consumers of the capability engine.
+pub mod prelude {
+    pub use crate::{
+        AdditionProvider, AdditionSet, CapabilityProvider, CapabilitySet, NativeSet,
+        RequirementFailure, Requirements, Unsupported, additions, capabilities, capability_set,
+        requirements,
+    };
+}
+
+#[cfg(test)]
+mod conditional_tests {
+    use super::*;
+
+    capabilities! {
+        Flags: u32 {
+            /// Always present.
+            A = 1,
+            #[cfg(any())]
+            DISABLED = 2,
+            #[cfg(all())]
+            /// Enabled at compile time.
+            B = 4,
+        }
+    }
+
+    #[test]
+    fn disabled_flags_are_not_in_the_mask() {
+        assert_eq!(Flags::ALL.bits(), 5);
+        assert_eq!(Flags::from_bits(2), None);
+        assert_eq!(Flags::A.union(Flags::B), Flags::ALL);
+        assert!(Flags::ALL.contains(Flags::A));
+        assert!(Flags::ALL.intersects(Flags::B));
+        assert_eq!(Flags::ALL.intersection(Flags::A), Flags::A);
+        assert_eq!(Flags::ALL.count(), 2);
+        assert!(Flags::empty().is_empty());
     }
 }
